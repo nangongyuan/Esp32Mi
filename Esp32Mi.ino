@@ -26,7 +26,11 @@
 #include "src/config.h"
 #include "src/evt/evt.h"
 #include "src/haier/haier_client.h"
+#include "src/haier/haier_cmd.h"
+#include "src/haier/haier_gw.h"
+#include "src/haier/haier_model.h"
 #include "src/haier/haier_token.h"
+#include "src/haier/hr_mem.h"
 #include "src/net/status.h"
 #include "src/net/wifi_sta.h"
 #include "src/power.h"
@@ -35,6 +39,7 @@
 #include "src/secrets.h"
 #include "src/ui/lcd.h"
 #include "src/ui/led.h"
+#include "src/web/web_ui.h"
 
 // ------------------------------------------------------------------ plumbing
 static void app_log(const char *fmt, ...) {
@@ -62,19 +67,25 @@ static const char *reset_reason(void) {
 }
 
 // ------------------------------------------------------------------ 巴法云 uplink
-// The wash sensor is a state topic, so it is published on an edge only: 米家 shows the text and
-// a reconnect re-asserts it. Both are cheap (a queue push), so this runs from loop()/handler.
-static uint8_t s_pub_wash = 0xFF;
-static uint16_t s_pub_remain = 0xFFFF;
+// One sensor topic per drum (三桶机型). A drum publishes on a state or remaining-minute edge;
+// 米家 shows the text and a reconnect re-asserts it. Both are a queue push, so this runs from
+// loop()/handler without touching a socket.
+static uint8_t s_pub_state[HAIER_MAX_DRUMS] = {0xFF, 0xFF, 0xFF};
+static uint16_t s_pub_remain[HAIER_MAX_DRUMS] = {0xFFFF, 0xFFFF, 0xFFFF};
 
-static void pub_wash(bool force) {
-  if (!force && g_st.wash_state == s_pub_wash && g_st.wash_remain_min == s_pub_remain) return;
-  s_pub_wash = g_st.wash_state;
-  s_pub_remain = g_st.wash_remain_min;
+static void pub_drum(int i, bool force) {
+  if (i < 0 || i >= g_st.wash_drums || i >= HAIER_MAX_DRUMS) return;
+  const char *topic = k_bf_drum_state[i];
+  if (!topic) return;
+  uint8_t st = g_st.wash[i].state;
+  uint16_t rm = g_st.wash[i].remain_min == WASH_U16_NA ? 0 : g_st.wash[i].remain_min;
+  if (!force && st == s_pub_state[i] && rm == s_pub_remain[i]) return;
+  s_pub_state[i] = st;
+  s_pub_remain[i] = rm;
   char buf[64];
-  bf_text_wash(buf, sizeof buf, g_st.wash_state, g_st.wash_remain_min, g_st.wash_fault);
-  if (force) bemfa_publish(BEMFA_TOPIC_WASH_STATE, buf);
-  else bemfa_publish_soon(BEMFA_TOPIC_WASH_STATE, buf);
+  bf_text_wash(buf, sizeof buf, i, st, rm, g_st.wash[i].fault);
+  if (force) bemfa_publish(topic, buf);
+  else bemfa_publish_soon(topic, buf);
 }
 
 static uint8_t s_pub_pr[PRESENCE_MAX] = {0xFF, 0xFF, 0xFF};
@@ -94,8 +105,10 @@ static void pub_presence(uint8_t slot, bool force) {
 // One full snapshot, queued on every (re)connect: 米家 keeps showing the last value, so after a
 // board reboot the state has to be pushed again rather than waited for.
 static void pub_snapshot(void) {
-  s_pub_wash = 0xFF;
-  pub_wash(true);
+  for (int i = 0; i < g_st.wash_drums && i < HAIER_MAX_DRUMS; i++) {
+    s_pub_state[i] = 0xFF;
+    pub_drum(i, true);
+  }
   for (uint8_t i = 0; i < g_st.pr_slots && i < PRESENCE_MAX; i++) {
     s_pub_pr[i] = 0xFF;
     pub_presence(i, true);
@@ -134,16 +147,23 @@ static void on_bf_msg(const evt_t *e) {
   topic[n] = 0;
   const char *msg = eq + 1;
 
-  if (!strcmp(topic, BEMFA_TOPIC_WASH_CMD)) {
+  int drum = -1;
+  for (int i = 0; i < g_st.wash_drums && i < HAIER_MAX_DRUMS; i++)
+    if (k_bf_drum_cmd[i] && !strcmp(topic, k_bf_drum_cmd[i])) drum = i;
+
+  if (drum >= 0) {
     if (e->a & 1) {
-      app_log("bf: retained cmd %s ignored", msg);
+      app_log("bf: retained cmd drum%d=%s ignored", drum + 1, msg);
       return;
     }
-    if (bf_msg_is_on(msg)) app_log("bf: wash on requested (M4 wires the cloud command)");
-    else if (bf_msg_is_off(msg)) app_log("bf: wash off requested (M4 wires the cloud command)");
-    else app_log("bf: wash cmd ?%.20s", msg);
-    // M1 has no cloud control yet; answer on the sensor topic so 米家 does not look dead.
-    bemfa_publish_soon(BEMFA_TOPIC_WASH_STATE, "指令已收到，海尔接入中");
+    bool on = bf_msg_is_on(msg), off = bf_msg_is_off(msg);
+    if (!on && !off) {
+      app_log("bf: drum%d cmd ?%.16s", drum + 1, msg);
+      return;
+    }
+    bool ok = on ? haier_cmd_start(drum) : haier_cmd_pause(drum);
+    app_log("bf: drum%d %s -> %s", drum + 1, on ? "start" : "pause", ok ? "sent" : "no gateway");
+    if (!ok) bemfa_publish_soon(k_bf_drum_state[drum], "网关未连接，指令未执行");
   } else {
     app_log("bf: rx %.24s=%.16s", topic, msg);
   }
@@ -183,6 +203,32 @@ static void on_event(const evt_t *e) {
     case EVT_HR_TOKEN:
       app_log("evt: haier token %s", e->text[0] ? e->text : token_name(e->a));
       break;
+    case EVT_HR_WS_UP:
+      app_log("evt: haier gateway up");
+      break;
+    case EVT_HR_WS_DOWN:
+      app_log("evt: haier gateway down");
+      break;
+    case EVT_HR_MSG:
+      // Pushes arrive in bursts; the state edge (EVT_WASH_CHANGE) is what gets logged, not each
+      // document. Nothing to do here - the decoder already wrote into g_st.
+      break;
+    case EVT_WASH_CHANGE: {
+      int drum = e->a;
+      uint8_t old = (uint8_t)((uint32_t)e->b >> 8), cur = (uint8_t)((uint32_t)e->b & 0xFF);
+      static const char *kWash[] = {"unknown", "off", "run", "pause", "done", "fault"};
+      app_log("wash: drum%d %s->%s", drum + 1, kWash[old < 6 ? old : 0], kWash[cur < 6 ? cur : 0]);
+      pub_drum(drum, false);
+      // 洗涤完成 is its own switch topic: on at the finish edge, off when a new program starts,
+      // so a 米家 automation can trigger on the transition rather than on the sensor text.
+      if (cur == WASH_DONE && old != WASH_DONE) {
+        bemfa_publish(BEMFA_TOPIC_WASH_DONE, "on");
+        app_log("wash: drum%d finished", drum + 1);
+      } else if (cur == WASH_RUN && old != WASH_RUN) {
+        bemfa_publish(BEMFA_TOPIC_WASH_DONE, "off");
+      }
+      break;
+    }
     // BLE is only the sensor: the decision (debounce, edge) stays in presence_sm, which is
     // also what the CLI drives, so both paths are provably the same code.
     case EVT_PR_CONN:
@@ -195,8 +241,9 @@ static void on_event(const evt_t *e) {
       if (e->a == 1) ble_presence_pair_window((uint32_t)e->b);
       break;
     case EVT_TICK:
-      pub_wash(false);        // 1 s edge check; nothing happens unless the state moved
-      presence_sm_tick();     // expires the 75 s away debounce
+      wash_model_tick();  // remain ticking down can complete a wash without another attribute
+      for (int i = 0; i < g_st.wash_drums && i < HAIER_MAX_DRUMS; i++) pub_drum(i, false);
+      presence_sm_tick();  // expires the 75 s away debounce
       break;
     default:
       break;
@@ -246,6 +293,7 @@ static void boot_button_tick(void) {
 // ------------------------------------------------------------------ setup / loop
 void setup(void) {
   Serial.begin(115200);
+  hr_mem_begin();  // mbedTLS record buffers -> PSRAM (must run before Wi-Fi/BLE allocate)
   st_init();
   g_st.reset_reason = reset_reason();
 
@@ -272,6 +320,9 @@ void setup(void) {
   // (a signature with a stale clock only earns a 403 and looks hostile to the server).
   haier_token_begin();
   haier_cl_begin();
+  wash_model_begin();  // per-drum state must exist before the gateway can feed it
+  haier_gw_begin();    // WSS task: assigns, subscribes, heartbeats; waits for token/Wi-Fi internally
+  web_begin();         // LAN status/config page; handleClient() runs from loop()
 
   // BLE last: it is the biggest single consumer of internal heap, and the Wi-Fi join above is
   // what the memory budget was measured with. The call blocks for at most 2 s waiting for the
@@ -299,6 +350,7 @@ void loop(void) {
   ble_presence_tick();
   boot_button_tick();
   cli_tick();
+  web_tick();  // at most one HTTP request per pass; never blocks the loop for long
   evt_dispatch();
   lcd_tick();
   led_tick();

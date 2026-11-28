@@ -9,6 +9,7 @@
 // against the physical drums before M4 wires the topics.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -31,6 +32,19 @@ void haier_cl_begin(void);   // start the client task (after haier_token_begin)
 // Compact read: one line per known drum with runningMode / onOff / remaining / door / startProgram.
 // This is the M4 read path and the cheapest way to poll "did the state actually change".
 bool haier_cl_state(void);
+
+// Silent poll: same fetch as `haier state`, no console dump, feeds haier_model. This is what the
+// gateway calls after subscribing and whenever pushes have been quiet for a while.
+bool haier_cl_poll(void);
+
+// Gateway assignment (M4): POST /gmsWS/wsag/assign, then haier_cl_gw_addr() returns
+// "wss://host:port" (the agAddr with its scheme rewritten, as the reference does). Both run on
+// the client task so HTTPS stays single-threaded - the gateway task never touches TLS directly.
+bool haier_cl_gw_assign(void);
+bool haier_cl_gw_addr(char *out, size_t cap);
+
+// deviceId -> 0-based drum index, -1 when it is not one of ours (pushes also carry other devices).
+int haier_cl_drum_index(const char *device_id);
 
 // Query: last discovery results (also filled into g_st where applicable).
 bool haier_cl_running(void);

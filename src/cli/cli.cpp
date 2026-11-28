@@ -17,6 +17,9 @@
 #include "../config.h"
 #include "../evt/evt.h"
 #include "../haier/haier_client.h"
+#include "../haier/haier_cmd.h"
+#include "../haier/haier_gw.h"
+#include "../haier/haier_model.h"
 #include "../haier/haier_sign.h"
 #include "../haier/haier_token.h"
 #include "../net/status.h"
@@ -213,20 +216,19 @@ static void cmd_help(void) {
   out("haier swap <a> <b> reorder drums (1-based)      (M3)");
   out("haier forget      drop stored token/device     (M3)");
   out("haier selftest    sign vectors vs PC reference (M3)");
-  out("haier snap        request a state snapshot     (M4)");
-  out("wash on|off       start/pause over the cloud   (M4)");
+  out("haier snap        fetch a snapshot now (all drums)  (M4)");
+  out("haier ws          gateway state                     (M4)");
+  out("haier ws kick     drop the wss session (test)        (M4)");
+  out("wash on [n]       start drum n (default 1)           (M4)");
+  out("wash off [n]      pause drum n (startProgram=0)      (M4)");
+  out("wash stop [n]     hard stop (onOffStatus=false)      (M4)");
+  out("web               status page address                (M4)");
   out("bemfa             link state, topics, last rx ");
   out("bemfa pub <t> <m> publish a raw topic message  (M1)");
   out("bemfa test        push a sensor text + presence(M1)");
   out("bemfa topics      list the configured topics   (M1)");
   out("bemfa kick        drop the MQTT session (test)  (M1)");
   out("reboot            software reset");
-}
-
-// Commands whose module is not built yet still answer, with the milestone that brings them in.
-// Silence would look like a broken console; lying would look like a working one.
-static void todo(const char *what, const char *milestone) {
-  out("todo: %s arrives in %s", what, milestone);
 }
 
 // 巴法云: no args prints the link, `pub` pushes one raw message, `test` pushes the two payloads
@@ -237,8 +239,9 @@ static void cmd_bemfa(int argc, char **argv) {
         g_st.bf_state, (unsigned long)g_st.bf_connects, (unsigned long)g_st.bf_drops,
         (unsigned long)g_st.bf_pubs, (unsigned long)g_st.bf_recv, (unsigned long)g_st.bf_drop_merge);
     out("last=%s", g_st.bf_last[0] ? g_st.bf_last : "-");
-    out("wash:  state=%s cmd=%s done=%s", BEMFA_TOPIC_WASH_STATE, BEMFA_TOPIC_WASH_CMD,
-        BEMFA_TOPIC_WASH_DONE);
+    for (int i = 0; i < HAIER_MAX_DRUMS; i++)
+      out("drum%d: state=%s cmd=%s", i + 1, k_bf_drum_state[i], k_bf_drum_cmd[i]);
+    out("done:  %s", BEMFA_TOPIC_WASH_DONE);
     for (int i = 0; i < bemfa_sub_count(); i++) out("sub:   %s", bemfa_sub(i));
     for (int i = 0; i < PRESENCE_MAX; i++)
       if (k_bf_member_topic[i]) out("member %d: %s", i, k_bf_member_topic[i]);
@@ -259,12 +262,13 @@ static void cmd_bemfa(int argc, char **argv) {
     }
     out("pub %s \"%s\" -> %d", argv[2], msg, bemfa_publish(argv[2], msg) ? 1 : 0);
   } else if (!strcmp(sub, "test")) {
-    int ok = bemfa_publish(BEMFA_TOPIC_WASH_STATE, "测试消息") ? 1 : 0;
+    int ok = bemfa_publish(k_bf_drum_state[0], "桶1 测试消息") ? 1 : 0;
     if (k_bf_member_topic[0]) ok += bemfa_publish(k_bf_member_topic[0], "在家") ? 1 : 0;
     out("test queued=%d", ok);
   } else if (!strcmp(sub, "topics")) {
-    out("state=%s cmd=%s done=%s", BEMFA_TOPIC_WASH_STATE, BEMFA_TOPIC_WASH_CMD,
-        BEMFA_TOPIC_WASH_DONE);
+    for (int i = 0; i < HAIER_MAX_DRUMS; i++)
+      out("drum%d: state=%s cmd=%s", i + 1, k_bf_drum_state[i], k_bf_drum_cmd[i]);
+    out("done:  %s", BEMFA_TOPIC_WASH_DONE);
     for (int i = 0; i < PRESENCE_MAX; i++)
       if (k_bf_member_topic[i]) out("member %d: %s", i, k_bf_member_topic[i]);
   } else if (!strcmp(sub, "kick")) {
@@ -423,12 +427,49 @@ static void handle(char *line) {
     } else if (!strcmp(sub, "selftest")) {
       out("sign selftest: %s", haier_sign_selftest() ? "PASS" : "FAIL");
     } else if (!strcmp(sub, "snap")) {
-      todo("snapshot request", "M4");
+      out("snapshot queued: %s", haier_cl_poll() ? "ok" : "no drums yet (run 'haier dump')");
+    } else if (!strcmp(sub, "ws")) {
+      if (argc > 2 && !strcmp(argv[2], "kick")) {
+        haier_gw_kick();
+        out("gateway session dropped; backoff then resubscribe");
+      } else {
+        out("ws=%d state=%s conn=%lu drop=%lu msg=%lu err=%lu", g_st.hr_ws_up ? 1 : 0,
+            g_st.hr_ws_state, (unsigned long)g_st.hr_ws_connects,
+            (unsigned long)g_st.hr_ws_drops, (unsigned long)g_st.hr_msgs,
+            (unsigned long)g_st.hr_msgs_err);
+        for (int i = 0; i < haier_cl_drums(); i++) {
+          const wash_drum_t *d = &g_st.wash[i];
+          char buf[64];
+          bf_text_wash(buf, sizeof buf, i, d->state, d->remain_min == WASH_U16_NA ? 0 : d->remain_min,
+                       d->fault);
+          out("  drum%d %-10s %s", i + 1, haier_cl_drum_name(i), buf);
+        }
+      }
     } else {
-      out("usage: haier login|refresh|dump|raw|state|acct|acctclear|forget|drums|name|swap|selftest|snap");
+      out("usage: haier login|refresh|dump|raw|state|snap|ws|acct|acctclear|forget|drums|name|swap|selftest");
     }
   } else if (!strcmp(c, "wash")) {
-    todo("wash control", "M4");
+    int drum = 1;
+    bool hard = false;
+    for (int i = 2; i < argc; i++) {
+      if (!strcmp(argv[i], "stop")) hard = true;
+      else if (atoi(argv[i]) > 0) drum = atoi(argv[i]);
+    }
+    const char *a = argc > 1 ? argv[1] : "";
+    int n = drum - 1;
+    if (!strcmp(a, "on")) {
+      out("wash start drum%d: %s", drum, haier_cmd_start(n) ? "sent" : "failed (no gateway/drum)");
+    } else if (!strcmp(a, "off")) {
+      out("wash pause drum%d: %s", drum, haier_cmd_pause(n) ? "sent" : "failed (no gateway/drum)");
+    } else if (!strcmp(a, "stop")) {
+      out("wash stop  drum%d: %s", drum, haier_cmd_stop(n) ? "sent" : "failed (no gateway/drum)");
+    } else if (!strcmp(a, "hard")) {
+      out("wash stop  drum%d: %s", drum, haier_cmd_stop(n) ? "sent" : "failed (no gateway/drum)");
+    } else {
+      out("usage: wash on|off|stop [drum 1..%d]", haier_cl_drums() ? haier_cl_drums() : 1);
+    }
+  } else if (!strcmp(c, "web")) {
+    out("http://%s/", g_st.ip[0] ? g_st.ip : "waiting for ip");
   } else if (!strcmp(c, "bemfa")) {
     cmd_bemfa(argc, argv);
   } else if (!strcmp(c, "echo")) {

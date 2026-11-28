@@ -34,6 +34,7 @@
 #include "../net/status.h"
 #include "haier_api.h"
 #include "haier_http.h"
+#include "haier_model.h"
 #include "haier_sign.h"
 #include "haier_token.h"
 
@@ -54,7 +55,7 @@ static bool looks_like_washer(const char *name, const char *pname, const char *d
 }
 
 typedef struct {
-  uint8_t cmd;  // 1 = discover
+  uint8_t cmd;  // 1 = discover, 2 = state print, 3 = silent poll, 4 = gateway assign
   uint8_t raw;  // 1 = also print verbatim JSON
 } cl_qmsg_t;
 
@@ -64,6 +65,8 @@ static char s_drum_id[HAIER_MAX_DRUMS][40];
 static char s_drum_name[HAIER_MAX_DRUMS][32];
 static int s_drums;
 static int s_devices_seen;
+static char s_gw_ag[96];  // "wss://host:port" from gmsWS/wsag/assign
+static uint8_t s_poll_fail[HAIER_MAX_DRUMS];
 
 // ------------------------------------------------------------------ drum set in NVS
 // Keys live in the same "haier" namespace as the token (different names, one owner each):
@@ -544,6 +547,102 @@ static void state_run(void) {
   s_running = false;
 }
 
+// ------------------------------------------------------------------ silent poll (M4)
+// Same documents as `haier state`, but the result goes into haier_model instead of the console.
+// One read per drum per poll; a drum whose document omits run/cycle gets one retry (the shadow
+// service really does return 36 attributes sometimes), and only two consecutive failures mark it
+// offline - a single failed HTTPS call must not make 米家 say "未连接".
+static void poll_one(int i) {
+  size_t mlen = 0;
+  char *inner = fetch_model(s_drum_id[i], &mlen);
+  if (!inner) {
+    if (s_poll_fail[i] < 3) s_poll_fail[i]++;
+    if (s_poll_fail[i] >= 2) wash_model_set_online(i, false);
+    return;
+  }
+  s_poll_fail[i] = 0;
+
+  wash_sample_t s;
+  wash_sample_clear(&s);
+  long run = attr_num(inner, "runningMode", HR_MISS);
+  long cyc = attr_num(inner, "laundryCycleStatus", HR_MISS);
+  if (run == HR_MISS || cyc == HR_MISS) {
+    heap_caps_free(inner);
+    inner = fetch_model(s_drum_id[i], &mlen);  // one retry, then take what we have
+    if (!inner) return;
+  }
+  run = attr_num(inner, "runningMode", HR_MISS);
+  cyc = attr_num(inner, "laundryCycleStatus", HR_MISS);
+  long hh = attr_num(inner, "remainingTimeHH", HR_MISS);
+  long mm = attr_num(inner, "remainingTimeMM", HR_MISS);
+  long phase = attr_num(inner, "cyclePhase", HR_MISS);
+  long door = attr_num(inner, "doorStatus", HR_MISS);
+  long lock = attr_num(inner, "doorLockStatus", HR_MISS);
+  long alarm = attr_num(inner, "alarmStatus", HR_MISS);
+  if (alarm == HR_MISS) alarm = attr_num(inner, "alarmCode", HR_MISS);
+  heap_caps_free(inner);
+
+  if (run != HR_MISS) s.run = (uint8_t)run;
+  if (cyc != HR_MISS) s.cycle = (uint8_t)(cyc ? 1 : 0);
+  if (phase != HR_MISS) s.phase = (uint8_t)phase;
+  if (door != HR_MISS) s.door = (uint8_t)(door ? 1 : 0);
+  if (lock != HR_MISS) s.lock = (uint8_t)(lock ? 1 : 0);
+  if (hh != HR_MISS || mm != HR_MISS)
+    s.remain_min = (uint16_t)((hh == HR_MISS ? 0 : hh) * 60 + (mm == HR_MISS ? 0 : mm));
+  if (alarm != HR_MISS) s.alarm = (uint16_t)alarm;
+  if (!wash_sample_any(&s)) {
+    if (s_poll_fail[i] < 3) s_poll_fail[i]++;
+    if (s_poll_fail[i] >= 2) wash_model_set_online(i, false);
+    return;
+  }
+  s.online = 1;
+  wash_model_apply(i, &s);
+}
+
+static void poll_run(void) {
+  s_running = true;
+  for (int i = 0; i < s_drums; i++) poll_one(i);
+  s_running = false;
+}
+
+// ------------------------------------------------------------------ gateway assign (M4)
+// POST /gmsWS/wsag/assign {"clientId","token"} -> {"agAddr":"http://host:port"}
+// The reference rewrites http:// to wss:// and appends /userag?token=..&agClientId=.. .
+static bool gw_assign_now(void) {
+  char body[192];
+  int n = snprintf(body, sizeof body, "{\"clientId\":\"%s\",\"token\":\"%s\"}", haier_token_cid(),
+                   haier_token_get());
+  if (n <= 0 || (size_t)n >= sizeof body) return false;
+
+  char hdrs[512];
+  if (!build_headers(hdrs, sizeof hdrs, body, HAIER_GW_URL)) return false;
+
+  hr_http_result_t r;
+  hr_http_post(HAIER_GW_URL, hdrs, body, &r);
+  g_st.hr_last_code = (int16_t)r.status;
+  if (r.status != 200) {
+    st_log("hr: gw assign http %d", r.status);
+    return false;
+  }
+  const char *resp = hr_http_body();
+  char rc[16] = "";
+  hj_str(resp, "retCode", rc, sizeof rc);
+  if (strcmp(rc, "00000") != 0) {
+    st_log("hr: gw assign retCode %.10s", rc);
+    return false;
+  }
+  char ag[96] = "";
+  if (!hj_str(resp, "agAddr", ag, sizeof ag) || !ag[0]) {
+    st_log("hr: gw assign without agAddr");
+    return false;
+  }
+  const char *p = strstr(ag, "://");
+  p = p ? p + 3 : ag;
+  snprintf(s_gw_ag, sizeof s_gw_ag, "wss://%s", p);
+  st_log("hr: gw %s", s_gw_ag);
+  return true;
+}
+
 static void cl_task(void *) {
   for (;;) {
     cl_qmsg_t m;
@@ -554,6 +653,10 @@ static void cl_task(void *) {
         discover_run(m.raw != 0);
       } else if (m.cmd == 2) {
         state_run();
+      } else if (m.cmd == 3) {
+        poll_run();
+      } else if (m.cmd == 4) {
+        gw_assign_now();
       }
     }
   }
@@ -578,6 +681,31 @@ bool haier_cl_state(void) {
   if (!s_clq) return false;
   cl_qmsg_t m = {2, 0};
   return xQueueSend(s_clq, &m, 0) == pdTRUE;
+}
+
+bool haier_cl_poll(void) {
+  if (!s_clq || s_drums == 0) return false;
+  cl_qmsg_t m = {3, 0};
+  return xQueueSend(s_clq, &m, 0) == pdTRUE;
+}
+
+bool haier_cl_gw_assign(void) {
+  if (!s_clq) return false;
+  cl_qmsg_t m = {4, 0};
+  return xQueueSend(s_clq, &m, 0) == pdTRUE;
+}
+
+bool haier_cl_gw_addr(char *out, size_t cap) {
+  if (!s_gw_ag[0] || !out || !cap) return false;
+  snprintf(out, cap, "%s", s_gw_ag);
+  return true;
+}
+
+int haier_cl_drum_index(const char *device_id) {
+  if (!device_id || !device_id[0]) return -1;
+  for (int i = 0; i < s_drums; i++)
+    if (!strcmp(s_drum_id[i], device_id)) return i;
+  return -1;
 }
 
 bool haier_cl_running(void) { return s_running; }

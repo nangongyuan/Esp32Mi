@@ -38,8 +38,8 @@ typedef struct {
 } bf_pend_t;
 
 // Only the command side needs subscribing: 米家 -> board. State topics are uplink only, and
-// subscribing to them would replay our own retained values at boot.
-static const char *const kSubs[] = {BEMFA_TOPIC_WASH_CMD};
+// subscribing to them would replay our own retained values at boot. One command topic per drum.
+static const char *const kSubs[] = {"miwash1c006", "miwash2c006", "miwash3c006"};
 static const int kSubCount = (int)(sizeof kSubs / sizeof kSubs[0]);
 
 static const uint32_t kBackoffMs[] = BEMFA_BACKOFF_MS;

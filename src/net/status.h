@@ -13,6 +13,23 @@
 extern "C" {
 #endif
 
+// One drum's last known attributes. 0xFF / 0xFFFF = "this document did not carry the field"
+// (the shadow service returns a different attribute subset on every call, see 属性映射表.md §9).
+// Single writer per field, many readers - same rule as the rest of st_t.
+typedef struct {
+  uint8_t state;     // WASH_* (derived, see haier_model.c)
+  uint8_t online;    // 0 offline / 1 online / 2 unknown yet
+  uint8_t run;       // runningMode: 1 running, 2 not turning, 0 rare
+  uint8_t cycle;     // laundryCycleStatus: program loaded/running
+  uint8_t phase;     // cyclePhase: 0/3/5/6/7/11/14
+  uint8_t door;      // doorStatus: 1 = closed
+  uint8_t lock;      // doorLockStatus
+  uint16_t remain_min;  // remainingTimeHH*60 + remainingTimeMM
+  uint16_t fault;       // alarm code, 0 = none
+  uint32_t up_ms;       // millis() of the last attribute update (0 = never)
+  uint32_t edges;       // state changes for this drum
+} wash_drum_t;
+
 typedef struct {
   // --- Wi-Fi (net/wifi_sta.cpp)
   bool wifi_up;
@@ -55,12 +72,17 @@ typedef struct {
   uint32_t hr_msgs_err;  // frames that failed to decode
   uint32_t hr_last_msg_ms;
 
-  // --- wash state (haier/haier_model.c)
-  uint8_t wash_state;  // WASH_UNKNOWN/OFF/RUN/PAUSE/DONE/FAULT
+  // --- wash state (haier/haier_model.c) -------------------------------------
+  // M4 is per drum: each drum owns its own topic and its own state machine. The three scalars
+  // below stay as the *aggregate* the LCD shows ("the most interesting drum"), so the panel code
+  // did not have to learn about drums.
+  uint8_t wash_state;      // WASH_UNKNOWN/OFF/RUN/PAUSE/DONE/FAULT (aggregate, for the LCD)
   uint16_t wash_remain_min;
-  uint16_t wash_fault;  // 0 = none
-  uint32_t wash_updates;  // state edges published to Bemfa
+  uint16_t wash_fault;     // 0 = none
+  uint32_t wash_updates;   // state edges published to Bemfa (all drums)
   uint32_t wash_last_ms;
+
+  wash_drum_t wash[HAIER_MAX_DRUMS];  // declared above (order: physical drum 1..3)
 
   // --- presence (presence/ble_presence.cpp, presence_sm.c)
   uint8_t pr_slots;                 // configured member count (<= PRESENCE_MAX)

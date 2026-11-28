@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Esp32Mi 洗衣机</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --fg:#1b1d21; --dim:#6b7280; --line:#e5e7eb;
+  --run:#0a7d4f; --runbg:#e6f4ec; --pause:#a16207; --pausebg:#fdf3d7;
+  --done:#1d4ed8; --donebg:#e8eefc; --off:#6b7280; --offbg:#eef0f3; --err:#b91c1c; --errbg:#fdeaea;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141619;--card:#1c1f24;--fg:#e6e8eb;--dim:#9aa3ad;--line:#2b3037;
+  --runbg:#12301f;--pausebg:#33290c;--donebg:#161f38;--offbg:#23262b;--errbg:#3a1717;}
+}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);
+  font:15px/1.45 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+header{display:flex;align-items:baseline;gap:10px;margin:0 2px 14px}
+h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.3px}
+#meta{margin-left:auto;font-size:12.5px;color:var(--dim);text-align:right}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--err);margin-right:5px;vertical-align:1px}
+.dot.ok{background:var(--run)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:.4px}
+.drum{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.drum b{font-size:16px;font-weight:650}
+.pill{font-size:12.5px;padding:2px 9px;border-radius:999px;font-weight:600}
+.s-run{color:var(--run);background:var(--runbg)}
+.s-pause{color:var(--pause);background:var(--pausebg)}
+.s-done{color:var(--done);background:var(--donebg)}
+.s-off,.s-unknown{color:var(--off);background:var(--offbg)}
+.s-fault{color:var(--err);background:var(--errbg)}
+.big{font-size:30px;font-weight:650;letter-spacing:-.5px;margin:2px 0 6px}
+.big small{font-size:13px;font-weight:500;color:var(--dim);margin-left:4px}
+.bars{display:flex;gap:6px;margin:8px 0 12px}
+.bars span{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.bars span.on{background:var(--run)}
+.bars span.act{background:var(--done)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:flex;gap:8px;margin-top:12px}
+button{flex:1;border:1px solid var(--line);background:transparent;color:var(--fg);
+  padding:9px 6px;border-radius:10px;font-size:13.5px;font-weight:550;cursor:pointer}
+button:active{transform:scale(.98)}
+button.pri{background:var(--run);border-color:var(--run);color:#fff}
+button.warn{border-color:var(--pause);color:var(--pause)}
+button:disabled{opacity:.45;cursor:default}
+form{display:grid;gap:8px}
+input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg);color:var(--fg);font-size:14px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+label{font-size:12.5px;color:var(--dim)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111;color:#fff;
+  font-size:13px;padding:9px 16px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.show{opacity:.93}
+footer{margin:16px 4px 4px;font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>Esp32Mi</h1>
+  <span id="meta"><span class="dot" id="dot"></span><span id="net">连接中…</span></span>
+</header>
+
+<div class="grid" id="drums"></div>
+
+<div class="grid" style="margin-top:12px">
+  <section class="card"><h2>系统</h2><dl class="kv" id="sys"></dl></section>
+  <section class="card"><h2>海尔 / 巴法云</h2><dl class="kv" id="link"></dl></section>
+  <section class="card"><h2>成员</h2><dl class="kv" id="who"></dl></section>
+</div>
+
+<div class="grid" style="margin-top:12px">
+  <section class="card">
+    <h2>海尔账号</h2>
+    <form id="acct">
+      <label for="u">手机号</label><input id="u" autocomplete="username" placeholder="18800000000">
+      <label for="p">密码（留空则不改）</label><input id="p" type="password" autocomplete="current-password">
+      <button class="pri" type="submit">保存并登录</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>桶名</h2>
+    <form id="names">
+      <div class="row">
+        <input id="n1" maxlength="15" placeholder="桶1">
+        <input id="n2" maxlength="15" placeholder="桶2">
+        <input id="n3" maxlength="15" placeholder="桶3">
+      </div>
+      <button type="submit">保存桶名</button>
+    </form>
+    <div class="btns"><button id="reboot">重启设备</button></div>
+  </section>
+</div>
+
+<footer><span id="ver"></span><span>数据 5 s 轮询 · 局域网访问</span></footer>
+<div id="toast"></div>
+
+<script>
+const ST=["未连接","关机","洗涤中","已暂停","洗涤完成","故障"];
+const CLS=["s-unknown","s-off","s-run","s-pause","s-done","s-fault"];
+const PHASE={0:"待机",3:"预洗",5:"主洗",6:"排水",7:"漂洗",11:"脱水",14:"结束"};
+let first=true, names=[];
+
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function kv(el,rows){el.innerHTML=rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}
+function toast(t){const el=document.getElementById("toast");el.textContent=t;el.classList.add("show");
+  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("show"),1800)}
+
+function renderDrums(ds){
+  const box=document.getElementById("drums");
+  if(first){
+    box.innerHTML=ds.map((d,i)=>`
+      <section class="card" data-i="${i}">
+        <div class="drum"><b class="nm">桶${i+1}</b><span class="pill">—</span></div>
+        <div class="big">—<small></small></div>
+        <div class="bars"><span></span><span></span><span></span><span></span><span></span></div>
+        <dl class="kv"></dl>
+        <div class="btns">
+          <button class="pri" data-a="start">启动</button>
+          <button class="warn" data-a="pause">暂停</button>
+          <button data-a="stop">停止</button>
+        </div>
+      </section>`).join("");
+    box.querySelectorAll("button").forEach(b=>b.onclick=()=>cmd(+b.closest("section").dataset.i+1,b.dataset.a,b));
+    first=false;
+  }
+  ds.forEach((d,i)=>{
+    const c=box.querySelector(`[data-i="${i}"]`); if(!c) return;
+    c.querySelector(".nm").textContent=d.name||("桶"+(i+1));
+    const p=c.querySelector(".pill");
+    p.textContent=ST[d.state]||"—"; p.className="pill "+(CLS[d.state]||"s-unknown");
+    const big=c.querySelector(".big");
+    if(d.state===2||d.state===3) big.innerHTML=`${d.remain}<small>分钟</small>`;
+    else if(d.state===5) big.innerHTML=`E${d.fault||"?"}`;
+    else big.innerHTML=d.state===4?"完成":(d.state===1?"待机":"—");
+    const bs=c.querySelectorAll(".bars span");
+    const order=[3,5,6,7,11], at=order.indexOf(d.phase);
+    bs.forEach((s,k)=>{s.className=k<=at&&at>=0?"on":"";(k===at&&d.state===2)&&(s.className="act")});
+    kv(c.querySelector(".kv"),[
+      ["阶段",PHASE[d.phase]||"—"],["剩余",d.remain?d.remain+" 分钟":"—"],
+      ["门",d.door===1?"已关":d.door===0?"打开":"—"],["门锁",d.lock===1?"锁定":d.lock===0?"未锁":"—"],
+      ["在线",d.online===1?"在线":d.online===0?"离线":"未知"],
+    ]);
+    const busy=d.state===2||d.state===3;
+    c.querySelector('[data-a="start"]').disabled=busy;
+    c.querySelector('[data-a="pause"]').disabled=!busy;
+  });
+}
+
+async function poll(){
+  try{
+    const r=await fetch("/api/status",{cache:"no-store"});
+    const j=await r.json();
+    document.getElementById("dot").className="dot ok";
+    document.getElementById("net").textContent=`${j.wifi.ip} · ${j.wifi.rssi} dBm`;
+    document.getElementById("ver").textContent=j.sys.ver;
+    renderDrums(j.wash);
+    kv(document.getElementById("sys"),[
+      ["运行",fmtUp(j.sys.up_s)],["内部内存",kb(j.sys.heap)+" / 最低 "+kb(j.sys.heap_min)],
+      ["PSRAM",kb(j.sys.psram)],["Wi-Fi",esc(j.wifi.ssid)],["重启原因",esc(j.sys.boot)],
+    ]);
+    kv(document.getElementById("link"),[
+      ["海尔 token",esc(j.hr.token)],["网关",`${j.hr.ws?"已连接":"未连接"} / ${esc(j.hr.ws_state)}`],
+      ["推送",j.hr.msg+" 条"],["巴法云",`${j.bf.up?"在线":"离线"} · 发 ${j.bf.pub}`],
+      ["桶",j.wash.length+" 个"],
+    ]);
+    kv(document.getElementById("who"),j.pr.length?j.pr.map(m=>[m.name,
+      `${m.state}${m.online?" · 在线":""}`]):[["—","未配置"]]);
+    if(!names.length){names=j.wash.map(d=>d.name||"");names.forEach((n,i)=>{const el=document.getElementById("n"+(i+1));if(el&&n)el.value=n})}
+  }catch(e){
+    document.getElementById("dot").className="dot";
+    document.getElementById("net").textContent="连接中断";
+  }
+  setTimeout(poll,5000);
+}
+
+function kb(n){return (n/1024).toFixed(0)+"K"}
+function fmtUp(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h${m}m`:`${m}m${s%60}s`}
+
+async function cmd(d,a,btn){
+  btn.disabled=true;
+  try{
+    const r=await fetch("/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({d:d,a:a})});
+    toast(r.ok?"指令已发送":"网关未连接，指令未发送");
+  }catch(e){toast("发送失败")}
+  setTimeout(poll,1200);
+}
+
+document.getElementById("acct").onsubmit=async ev=>{
+  ev.preventDefault();
+  const u=document.getElementById("u").value.trim(), p=document.getElementById("p").value;
+  if(!u){toast("请输入手机号");return}
+  const r=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({u:u,p:p})});
+  toast(r.ok?"已保存，正在登录":"保存失败");
+  document.getElementById("p").value="";
+};
+
+document.getElementById("names").onsubmit=async ev=>{
+  ev.preventDefault();
+  const n=[1,2,3].map(i=>document.getElementById("n"+i).value.trim());
+  const r=await fetch("/api/names",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({n:n})});
+  toast(r.ok?"桶名已保存":"保存失败"); names=n;
+};
+
+document.getElementById("reboot").onclick=async()=>{
+  if(!confirm("重启设备？"))return;
+  await fetch("/api/reboot",{method:"POST"}); toast("正在重启");
+};
+
+poll();
+</script>
+</body>
+</html>

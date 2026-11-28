@@ -93,6 +93,24 @@
 #define HAIER_JSON_DOC 40960         // ArduinoJson document pool, PSRAM
 #define HAIER_INFLATE_MAX 131072     // hard cap on one inflated push (128 K), see haier_gw.c
 
+// --- WSS gateway (M4) ------------------------------------------------------
+// Reconnect backoff is separate from the token backoff: a gateway that refuses a connection is
+// a much smaller event than a rejected login, and the cloud expects clients back within a minute.
+#define HAIER_GW_BACKOFF_MS {5000, 15000, 30000, 60000}
+#define HAIER_GW_ASSIGN_WAIT_MS 15000  // give the REST task this long to hand back an agAddr
+#define HAIER_GW_IDLE_POLL_MS 120000   // no push for 2 min -> fetch a snapshot (rate limit floor)
+#define HAIER_GW_POLL_GAP_MS 60000     // never poll more often than this
+#define HAIER_WS_MSG_CAP 32768         // one GenMsgDown text frame (b64 of a ~14 KB deflate)
+#define HAIER_WS_RX_CAP 8192           // recv window / partial frame
+#define HAIER_WS_TXQ 8                 // outbound text frames waiting for the socket
+
+// ---------------------------------------------------------------- local web UI (M4)
+// The page is gzipped and served from flash: ~4 KB on the wire instead of ~13 KB of HTML, and no
+// heap copy. Polling (5 s) instead of websockets keeps every request short enough that
+// loopTask can serve it between its 5 ms slices. Plain HTTP on the LAN - it never leaves home.
+#define WEB_PORT 80
+#define WEB_POLL_MS 5000  // the page's own refresh cadence, also the status endpoint's cache hint
+
 // ---------------------------------------------------------------- Bemfa (米家 bridge)
 // One MQTT session to bemfa.com:9501 carries every topic: wash state/control and one presence
 // topic per member. MQTT, not the raw-TCP protocol on 8344: this account is a type=1 (MQTT)
