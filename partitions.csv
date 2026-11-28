@@ -1,0 +1,20 @@
+# Esp32Mi 16 MB layout: two 6 MB OTA slots so a bad flash can always be rolled back, plus a
+# 3.8 MB SPIFFS region nobody uses yet (the digital-model dump in M3 is the first candidate).
+#
+# Two constraints shape the offsets:
+#   * app0 MUST sit at 0x10000 - the arduino-esp32 upload recipe writes the sketch image to a
+#     fixed 0x10000, so an app partition anywhere else would simply never boot. That is also why
+#     nvs here is 20 KB instead of the 32 KB the plan sketched: 0x9000 + 0x5000 + 0x2000 = 0x10000.
+#   * both app slots are 64 KB aligned (OTA / flash-encryption requirement).
+#
+# arduino-esp32 copies this file into the build directory automatically (platform.txt
+# recipe.hooks.prebuild.1) because the sketch folder contains a partitions.csv; FlashSize=16M in
+# the FQBN is what makes the offsets legal.
+#
+# name,     type, subtype,  offset,   size,     flags
+nvs,        data, nvs,      0x9000,   0x5000,
+otadata,    data, ota,      0xE000,   0x2000,
+app0,       app,  ota_0,    0x10000,  0x600000,
+app1,       app,  ota_1,    0x610000, 0x600000,
+coredump,   data, coredump, 0xC10000, 0x20000,
+spiffs,     data, spiffs,   0xC30000, 0x3D0000,

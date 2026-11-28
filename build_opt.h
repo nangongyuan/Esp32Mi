@@ -1,0 +1,1 @@
+-Wl,--wrap=__assert_func

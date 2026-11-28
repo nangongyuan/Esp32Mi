@@ -1,0 +1,736 @@
+haier dump
+discovery queued: device list + one model dump per drum follows on this console
+mi> mi> [hr] ---- deviceinfos: 3 devices ----
+[hr]   D 滚筒洗衣机                        E8EAFA92AF4A 050011Xi online
+[hr]   D 滚筒洗衣机3                       485F6CB3C2   050011Xj online
+[hr]   D 滚筒洗衣机2                       410A1D063E   050011Xk online
+[hr] ---- washer drums: 3 ----
+[hr]   drum 1 = 滚筒洗衣机
+[hr] ---- drum 1 digital model: 滚筒洗衣机 (E8EAFA92AF4A) doc=77186 ----
+[hr]   brightenerInjectStatus   false          W 亮色助洗剂投放状态
+[hr]   doorLockStatus           false          门锁状态
+[hr]   box1RemainingStatus      0              墨盒1余量状态
+[hr]   loosenStatus             false          W 洗衣程序运行完抖散
+[hr]   softenerInjectStatus     56             W 柔顺亮白剂投放状态
+[hr]   targetLaundryProcedure   56             W 程序存储位置编号
+[hr]   washTemp                 30             W 洗涤水温
+[hr]   haier_HeatingSpeed       false          W 加热转速(组命令)
+[hr]   instantThrowStatus       false          W 瞬抛功能状态
+[hr]   spinSysDiagResult        false          脱水系统诊断结果
+[hr]   freshAir                 false          W 新风功能
+[hr]   nightWashStatus          false          W 夜间洗功能状态
+[hr]   haier_HeatingStopTime    0              W 加热停止时间(组命令)
+[hr]   remainingDispersantStatus 0              助洗剂余量状态
+[hr]   voiceModuleWakeStatus    false          W 语音模块唤醒状态
+[hr]   haier_HeatingRotateTime  false          W 加热转动时间(组命令)
+[hr]   dataSynParam             false          W 同步数据参数
+[hr]   haier_InWaterSpeed       false          W 进水时转速(组命令)
+[hr]   resnTime                 false          W 预约时间
+[hr]   haier_InWaterRotateTime  false          W 进水时转动时长
+[hr]   autoDisinfectantStatus   false          W 消毒剂自动投放功能状态
+[hr]   clothesIdIndex           0              当前上报的衣物序号
+[hr]   endDisplayDuration       0              W End显示持续时间
+[hr]   cloudProgSrc             0              W 云程序启动来源
+[hr]   shoesAnionStatus         false          W 运动鞋负离子功能状态
+[hr]   photoPlasmaCareTime      0              W 光等离子护理时间
+[hr]   airWashTempLevel         0              W 空气洗温度档位
+[hr]   box2LiquidType           0              墨盒2投放类型
+[hr]   startProgram             1              W 收到组命令是否启动
+[hr]   remainingDetergentStatus 1              洗涤剂余量状态
+[hr]   dryTime                  0              W 烘干时间
+[hr]   remainingTimeHH          1              当前剩余/预约时间小时
+[hr]   forceDelete              false          强制删除
+[hr]   washerDryLevel           1              W 烘干强度
+[hr]   onOffStatus              true           W 开关机状态
+[hr]   voiceModuleWakeUp        false          W 语音模块关机状态唤醒
+[hr]   grBoxConcentration       false          W 墨盒浓度（组命令）
+[hr]   getAllProperty           false          W 查询所有属性
+[hr]   antiAllergyStatus        false          W 防过敏功能状态
+[hr]   unifiedProgramSettings   56             W 统一程序设定
+[hr]   voiceModuleOnOffStatus   false          W 设置语音模块开关
+[hr]   careSwitch               false          W 护理功能
+[hr]   spaRinseHeatStatus       false          W SPA漂洗加热功能
+[hr]   detergentType            1              洗涤剂浓度
+[hr]   luxuryScentRetentionWashStatus false          W 留香洗功能状态
+[hr]   box3DischargeResidualLiquid 0              W 墨盒3排残液
+[hr]   voiceModuleVolume        0              W 设置语音模块音量
+[hr]   standbyTimeExtended      false          延时待机时间设定有无
+[hr]   box2Volume               0              墨盒2投放量
+[hr]   rinseWaterLevel          false          W 漂洗水位设定
+[hr]   wdLinkageStatus          false          W 洗烘联动功能状态
+[hr]   returnStandby            0              回待机
+[hr]   box3LiquidType           0              墨盒3投放类型
+[hr]   antiCrease               false          W 抗皱功能
+[hr]   haier_SoftenerWeight     1              W 柔顺剂投放量
+[hr]   box5LiquidPercent        133            W 墨盒5投放比例
+[hr]   weight                   133            W 设定衣物重量(运���后确定的重量)
+[hr]   dryMode                  0              W 烘干程序
+[hr]   clothesInfoMW            0              衣物信息中字
+[hr]   box3RemainingStatus      0              墨盒3余量状态
+[hr]   turnStopRatioAddTimingSequence 939            W 转停比附加时序
+[hr]   totalWaterUsed           939            累计用水量
+[hr]   remainingTimeMM          7              当前剩余/预约时间分钟
+[hr]   box2RemainingStatus      0              墨盒2余量状态
+[hr]   buzzerDisabled           false          W 蜂鸣音静音
+[hr]   photoPlasmaStatus        false          W 光等离子功能
+[hr]   drySysDiagResult         false          烘干系统诊断结果
+[hr]   laundryCycleStatus       false          程序是否已运行
+[hr]   dispersantInjectStatus   false          W 净白助洗剂投放状态
+[hr]   dryProgFlag              false          W 烘干程序标志位
+[hr]   childLockStatus          false          W 童锁状态
+[hr]   dryType                  0              W 烘干方式
+[hr]   box5InjectStatus         0              W 墨盒5投放功能状态
+[hr]   clothesInfoLW            0              衣物信息低字
+[hr]   cyclePhase               0              洗涤阶段
+[hr]   steamWashStatus          false          W 蒸汽洗状态
+[hr]   softenerPercent          100            W 设置柔顺剂投放比例
+[hr]   autoDetergentStatus      true           W 洗涤剂自动投放功能状态
+[hr]   currentWashCycle         18             周期内累计洗涤次数
+[hr]   speedUpStatus            false          W 加速洗功能状态
+[hr]   dirtyLevel               0              W 脏污度
+[hr]   box1LiquidPercent        false          W 墨盒1投放比例
+[hr]   detergentBStatus         false          W 洗涤剂B投放状态
+[hr]   currentWaterUsed         0              本次用水量
+[hr]   haier_MainWashStopTime   2              W 主洗停止时间(组命令)
+[hr]   clothesAnionStatus       2              W 衣物负离子功能状态
+[hr]   remainingRinseTimes      2              剩余漂洗次数
+[hr]   message                  0              提示信息
+[hr]   grBoxLiquidType          true           W 投放剂种类
+[hr]   doorStatus               true           筒门状态
+[hr]   box1Volume               0              墨盒1投放量
+[hr]   haier_RinseStopTime      false          W 漂洗停止时间(组命令)
+[hr]   washSysDiagResult        false          洗涤系统诊断结果
+[hr]   remoteCtrValid           false          远程控制有无
+[hr]   box4LiquidType           0              墨盒4投放类型
+[hr]   box1Concentration        0              墨盒1浓度
+[hr]   defSetStatus             1              W 默认参数设置标识
+[hr]   haier_DetergentWeight    1              W 洗涤剂投放量
+[hr]   rinseTimes               false          W 设定漂洗次数
+[hr]   remotePowerOn            false          W 远程开机启用状态
+[hr]   softenerConcentrationType 1              柔顺剂浓度
+[hr]   haier_SoakPrewashSelection false          W 浸泡/预洗阶段选择(组命令)
+[hr]   strongStatus             false          W 强力去污功能状态
+[hr]   airWashPara9             800            W 超级空气洗参数9
+[hr]   spinSpeed                800            W 脱水转速
+[hr]   airWashPara7             6.47           W 超级空气洗参数7
+[hr]   airWashPara8             6.47           W 超级空气洗参数8
+[hr]   airWashPara5             6.47           W 超级空气洗参数5
+[hr]   airWashPara6             6.47           W 超级空气洗参数6
+[hr]   haier_SoakPrewashSpeed   6.47           W 浸泡/预洗转速(组命令)
+[hr]   rinseHeatTemperature     6.47           W 漂洗加热温度
+[hr]   airWashPara3             6.47           W 超级空气洗参数3
+[hr]   airWashPara4             6.47           W 超级空气洗参数4
+[hr]   airWashPara1             6.47           W 超级空气洗参数1
+[hr]   totalElectricityUsed     6.47           累计用电量
+[hr]   airWashPara2             false          W 超级空气洗参数2
+[hr]   purifiedWashStatus       false          W 净水洗程序状态
+[hr]   box4LiquidPercent        false          W 墨盒4投放比例
+[hr]   inWaterSysDiagResult     false          进水系统诊断结果
+[hr]   haier_SpinTime           false          W 脱水时间(组命令)
+[hr]   sendTestCmd              false          W 发送生产测试命令
+[hr]   intelligenceStatus       false          W 智慧洗衣程序状态
+[hr]   washSpeed                0              设定洗涤转速
+[hr]   haier_SoakPrewashStopTime false          W 浸泡/预洗停止时间(组命令)
+[hr]   setSignalThreshold       false          W umesh配对联网信号强度限值下发
+[hr]   highWaterLevelStatus     false          高水位功能状态
+[hr]   hardnessValue            0              水硬度值
+[hr]   box4InjectStatus         false          W 墨盒4投放功能状态
+[hr]   box3InjectStatus         false          W 墨盒3投放功能状态
+[hr]   haier_RinseTime          0              W 漂洗时间(组命令)
+[hr]   haier_SoakPrewashTime    0              W 浸泡/预洗时间(组命令)
+[hr]   airWashPara40            0              W 超级空气洗参数40
+[hr]   clothesRecogResult       0              当前衣物识别结果
+[hr]   box2InjectStatus         false          W 墨盒2投放功能状态
+[hr]   box1InjectStatus         false          W 墨盒1投放功能状态
+[hr]   preWashStains            false          W 预洗去渍
+[hr]   haier_SoakPrewashRotateTime 0              W 浸泡/预洗转动时间(组命令)
+[hr]   cloudProgId              0              W 云程序编号
+[hr]   box1DischargeResidualLiquid 0              W 墨盒1排残液
+[hr]   box3Volume               0              墨盒3投放量
+[hr]   clothesInfoHW            0              衣物信息高字
+[hr]   haier_SoakPrewashTemperature 1              W 浸泡/预洗温度(组命令)
+[hr]   haier_RinseRotateTime    1              W 漂洗转动时间(组命令)
+[hr]   airWashPara36            1              W 超级空气洗参数36
+[hr]   actualWeight             1              实测衣物重量
+[hr]   airWashPara37            0              W 超级空气洗参数37
+[hr]   airWashPara38            0              W 超级空气洗参数38
+[hr]   airWashPara39            0              W 超级空气洗参数39
+[hr]   airWashPara32            0              W 超级空气洗参数32
+[hr]   rinseSpinSpeed           0              W 漂洗脱水转速
+[hr]   airWashPara33            0              W 超级空气洗参数33
+[hr]   airWashPara34            0              W 超级空气洗参数34
+[hr]   mainWashTime             0              W 设定主洗时间
+[hr]   airWashTime              0              W 空气洗时间
+[hr]   airWashPara35            35             W 超级空气洗参数35
+[hr]   airWashPara30            35             W 超级空气洗参数30
+[hr]   haier_InWaterStopTime    35             W 进水时停止时长
+[hr]   airWashPara31            35             W 超级空气洗参数31
+[hr]   remainingMainWashTime    35             剩余主洗时间
+[hr]   knockingWashingEnabled   false          W 敲敲洗功能使能设定
+[hr]   haier_MainWashRotateTime false          W 主洗转动时间(组命令)
+[hr]   stopCurrentAlarm         false          W 停止报警
+[hr]   drainSysDiagResult       false          排水系统诊断结果
+[hr]   dryCleaningNeeded        false          有无需要干洗的衣物
+[hr]   box4Volume               0              墨盒4投放量
+[hr]   wdLinkageEnable          false          洗烘联动使能
+[hr]   airWashPara29            18             W 超级空气洗参数29
+[hr]   haier_RinseSpeed         18             W 漂洗转速(组命令)
+[hr]   airWashPara25            18             W 超级空气洗参数25
+[hr]   totalWashCycle           18             累计洗涤周期
+[hr]   box2Concentration        0              墨盒2浓度
+[hr]   airWashPara26            0              W 超级空气洗参数26
+[hr]   airWashPara27            0              W 超级空气洗参数27
+[hr]   airWashPara28            0              W 超级空气洗参数28
+[hr]   airWashPara21            0              W 超级空气洗参数21
+[hr]   airWashPara22            0              W 超级空气洗参数22
+[hr]   airWashPara23            0              W 超级空气洗参数23
+[hr]   box4Concentration        0              墨盒4浓度
+[hr]   airWashPara24            1              W 超级空气洗参数24
+[hr]   remainingSoftenerStatus  1              柔顺剂余量状态
+[hr]   stainType                0              W 特渍种类
+[hr]   dryStatus                false          W 智能烘干/洗衣程序运行完烘干
+[hr]   airWashPara20                           W 超级空气洗参数20
+[hr]   voiceModuleDataDef                      语音模块数据状态
+[hr]   remoteCtrEnabled         false          远程控制设置使能
+[hr]   haier_MainWashSpeed      false          W 主洗转速(组命令)
+[hr]   creaseResistSoakStatus   false          W 防皱浸泡功能状态
+[hr]   inkBoxDispersantAutoVolume 2              W 墨盒助洗剂自动投放量
+[hr]   runningMode              2              W 运行状态
+[hr]   longTimeAuthorizationStatus true           W 长期授权状态
+[hr]   detergentPercent         100            W 设置洗涤剂投放比例
+[hr]   detergentBPercent        0              设置洗涤剂B投放比例（带AB墨盒使用）
+[hr]   bdDataReportType         false          W 大数据上报类型
+[hr]   soakWashStatus           false          W 浸泡洗功能状态
+[hr]   getBigDataFrame          false          W 查询大数据
+[hr]   airWashPara18            false          W 超级空气洗参数18
+[hr]   mainWashWaterDepth       false          W 主洗水位深度
+[hr]   energySavingStatus       false          W 节能洗功能状态
+[hr]   airWashPara19            0              W 超级空气洗参数19
+[hr]   haier_MainWashWaterLevel 0              W 主洗水位(组命令)
+[hr]   airWashPara14            0              W 超级空气洗参数14
+[hr]   airWashPara15            0              W 超级空气洗参数15
+[hr]   airWashPara16            0              W 超级空气洗参数16
+[hr]   clothesRecogStatus       0              当前衣物识别状态
+[hr]   airWashPara17            false          W 超级空气洗参数17
+[hr]   airWashPara10            false          W 超级空气洗参数10
+[hr]   airWashPara11            false          W 超级空气洗参数11
+[hr]   airWashPara12            false          W 超级空气洗参数12
+[hr]   airWashPara13            false          W 超级空气洗参数13
+[hr]   essenceInjectStatus      false          W 精粹洗衣液投放状态
+[hr]   resnStatus               false          W 预约功能状态
+[hr]   permanentPressStatus     false          W 免熨烫功能状态
+[hr]   box2LiquidPercent        false          W 墨盒2投放比例
+[hr]   ningzhuWashingstatus     false          W 凝珠洗功能状态
+[hr]   wetcleaningProgram       false          W 湿洗程序
+[hr]   box2DischargeResidualLiquid 1              W 墨盒2排残液
+[hr]   unifiedClothingMaterial  1              W 统一衣物材质
+[hr]   setRemainingTimeMM       false          W 设置预约时间分钟
+[hr]   socksAnionStatus         false          W 袜子负离子功能状态
+[hr]   babyEssenceInjectStatus  false          W 母婴精洗液投放状态
+[hr]   voiceStatus              false          W 语音功能开关
+[hr]   standbyTime              false          W 设定待机时间
+[hr]   localSelectAndStartCloudProg false          本机选择启动云程序
+[hr]   localProgName2                          本机程序名2
+[hr]   localProgName1                          本机程序名1
+[hr]   uvSterilizationStatus    false          W 紫外杀菌功能状态
+[hr]   autoSoftenerStatus       true           W 柔顺剂自动投放功能状态
+[hr]   staticStatus             0              W 静置功能状态
+[hr]   box3LiquidPercent        0              W 墨盒3投放比例
+[hr]   box4RemainingStatus      0              墨盒4余量状态
+[hr]   testCmdReceiveStatus     false          生产测试命令接收状态
+[hr]   box4DischargeResidualLiquid false          W 墨盒4排残液
+[hr]   mainWashSpinSpeed        false          W 主洗脱水转速
+[hr]   defSetAllowed            false          是否支持设置默认参数
+[hr]   box1LiquidType           0              墨盒1投放类型
+[hr]   clothesRecogNum          0              识别到的衣物总数量
+[hr]   currentElectricityUsed   0.00           本次用电量
+[hr]   box3Concentration        0              墨盒3浓度
+[hr]   remainingStandbyTime     0              剩余待机时间
+[hr]   haier_ConstantTempStatus 1              W 是否恒温选择(组命令)
+[hr]   toyAnionStatus           1              W 玩具负离子功能状态
+[hr]   serverModeStatus         1              W 服务模式
+[hr]   getAllAlarm              false          W 查询所有报警
+[hr]   buzzerDisabledCurrent    false          蜂鸣音本周期关闭
+[hr] ---- drum 1: 244 attributes ----
+[hr]   drum-group: airWashPara1..airWashPara3 (3 of 3 present)
+[hr]   drum-group: airWashPara31..airWashPara33 (3 of 3 present)
+[hr]   drum-group: airWashPara21..airWashPara23 (3 of 3 present)
+[hr]   drum-group: airWashPara11..airWashPara13 (3 of 3 present)
+[hr]   drum-group: localProgName1..localProgName3 (2 of 3 present)
+[hr]   5 attribute base(s) carry a per-drum digit - drums may share one device
+[hr]   drum 2 = 滚筒洗衣机3
+[hr] ---- drum 2 digital model: 滚筒洗衣机3 (485F6CB3C2) doc=77865 ----
+[hr]   brightenerInjectStatus   false          W 亮色助洗剂投放状态
+[hr]   doorLockStatus           false          门锁状态
+[hr]   box1RemainingStatus      0              墨盒1余量状态
+[hr]   loosenStatus             false          W 洗衣程序运行完抖散
+[hr]   softenerInjectStatus     56             W 柔顺亮白剂投放状态
+[hr]   targetLaundryProcedure   56             W 程序存储位置编号
+[hr]   washTemp                 40             W 洗涤水温
+[hr]   haier_HeatingSpeed       false          W 加热转速(组命令)
+[hr]   spinSysDiagResult        false          脱水系统诊断结果
+[hr]   freshAir                 false          W 新风功能
+[hr]   nightWashStatus          false          W 夜间洗功能状态
+[hr]   haier_HeatingStopTime    0              W 加热停止时间(组命令)
+[hr]   remainingDispersantStatus 0              助洗剂余量状态
+[hr]   voiceModuleWakeStatus    false          W 语音模块唤醒状态
+[hr]   haier_HeatingRotateTime  false          W 加热转动时间(组命令)
+[hr]   dataSynParam             false          W 同步数据参数
+[hr]   haier_InWaterSpeed       false          W 进水时转速(组命令)
+[hr]   resnTime                 false          W 预约时间
+[hr]   haier_InWaterRotateTime  false          W 进水时转动时长
+[hr]   autoDisinfectantStatus   false          W 消毒剂自动投放功能状态
+[hr]   clothesIdIndex           0              当前上报的衣物序号
+[hr]   endDisplayDuration       0              W End显示持续时间
+[hr]   cloudProgSrc             0              W 云程序启动来源
+[hr]   shoesAnionStatus         false          W 运动鞋负离子功能状态
+[hr]   photoPlasmaCareTime      0              W 光等离子护理时间
+[hr]   airWashTempLevel         0              W 空气洗温度档位
+[hr]   box2LiquidType           0              墨盒2投放类型
+[hr]   startProgram             1              W 收到组命令是否启动
+[hr]   remainingDetergentStatus 1              洗涤剂余量状态
+[hr]   dryTime                  0              W 烘干时间
+[hr]   remainingTimeHH          1              当前剩余/预约时间小时
+[hr]   forceDelete              false          强制删除
+[hr]   washerDryLevel           1              W 烘干强度
+[hr]   onOffStatus              true           W 开关机状态
+[hr]   voiceModuleWakeUp        false          W 语音模块关机状态唤醒
+[hr]   grBoxConcentration       false          W 墨盒浓度（组命令）
+[hr]   getAllProperty           false          W 查询所有属性
+[hr]   antiAllergyStatus        false          W 防过敏功能状态
+[hr]   detergentDrainageAndCleanStatus2 false          2号腔(柔顺剂)排液清理状态
+[hr]   detergentDrainageAndCleanStatus1 false          1号腔(洗涤剂)排液清理状态
+[hr]   detergentDrainageAndCleanStatus3 false          3号腔(内衣洗剂)排液清理状态
+[hr]   unifiedProgramSettings   56             W 统一程序设定
+[hr]   voiceModuleOnOffStatus   false          W 设置语音模块开关
+[hr]   careSwitch               false          W 护理功能
+[hr]   spaRinseHeatStatus       false          W SPA漂洗加热功能
+[hr]   detergentType            1              洗涤剂浓度
+[hr]   box3DischargeResidualLiquid 0              W 墨盒3排残液
+[hr]   drainTheDispensingSolution 0              W 投放液排空
+[hr]   voiceModuleVolume        0              W 设置语音模块音量
+[hr]   standbyTimeExtended      false          延时待机时间设定有无
+[hr]   box2Volume               0              墨盒2投放量
+[hr]   rinseWaterLevel          false          W 漂洗水位设定
+[hr]   wdLinkageStatus          false          W 洗烘联动功能状态
+[hr]   returnStandby            0              W 回待机
+[hr]   box3LiquidType           0              墨盒3投放类型
+[hr]   antiCrease               false          W 抗皱功能
+[hr]   haier_SoftenerWeight     1              W 柔顺剂投放量
+[hr]   weight                   129            W 设定衣物重量(运行后确定的重量)
+[hr]   dryMode                  0              W 烘干程序
+[hr]   clothesInfoMW            0              衣物信息中字
+[hr]   box3RemainingStatus      0              墨盒3余量状态
+[hr]   turnStopRatioAddTimingSequence 159            W 转停比附加时序
+[hr]   totalWaterUsed           159            累计用水量
+[hr]   remainingTimeMM          7              当前剩余/预约时间分钟
+[hr]   box2RemainingStatus      0              墨盒2余量状态
+[hr]   buzzerDisabled           false          W 蜂鸣音静音
+[hr]   photoPlasmaStatus        false          W 光等离子功能
+[hr]   drySysDiagResult         false          烘干系统诊断结果
+[hr]   laundryCycleStatus       false          程序是否已运行
+[hr]   dispersantInjectStatus   false          W 净白助洗
+3ff0
+剂投放状态
+[hr]   dryProgFlag              false          W 烘干程序标志位
+[hr]   childLockStatus          false          W 童锁状态
+[hr]   dryType                  0              W 烘干方式
+[hr]   clothesInfoLW            0              衣物信息低字
+[hr]   cyclePhase               0              洗涤阶段
+[hr]   steamWashStatus          false          W 蒸汽洗状态
+[hr]   softenerPercent          100            W 设置柔顺剂投放比例
+[hr]   autoDetergentStatus      true           W 洗涤剂自动投放功能状态
+[hr]   currentWashCycle         15             周期内累计洗涤次数
+[hr]   speedUpStatus            false          W 加速洗功能状态
+[hr]   dirtyLevel               0              W 脏污度
+[hr]   detergentBStatus         false          W 洗涤剂B投放状态
+[hr]   currentWaterUsed         0              本次用水量
+[hr]   haier_MainWashStopTime   2              W 主洗停止时间(组命令)
+[hr]   clothesAnionStatus       2              W 衣物负离子功能状态
+[hr]   remainingRinseTimes      2              剩余漂洗次数
+[hr]   message                  0              提示信息
+[hr]   grBoxLiquidType          true           W 投放剂种类
+[hr]   doorStatus               true           筒门状态
+[hr]   box1Volume               0              墨盒1投放量
+[hr]   haier_RinseStopTime      false          W 漂洗停止时间(组命令)
+[hr]   washSysDiagResult        false          洗涤系统诊断结果
+[hr]   remoteCtrValid           false          远程控制有无
+[hr]   box4LiquidType           0              墨盒4投放类型
+[hr]   box1Concentration        0              墨盒1浓度
+[hr]   defSetStatus             1              W 默认参数设置标识
+[hr]   haier_DetergentWeight    1              W 洗涤剂投放量
+[hr]   rinseTimes               false          W 设定漂洗次数
+[hr]   remotePowerOn            false          W 远程开机启用状态
+[hr]   softenerConcentrationType 1              柔顺剂浓度
+[hr]   haier_SoakPrewashSelection false          W 浸泡/预洗阶段选择(组命令)
+[hr]   strongStatus             false          W 强力去污功能状态
+[hr]   airWashPara9             1000           W 超级空气洗参数9
+[hr]   spinSpeed                1000           W 脱水转速
+[hr]   airWashPara7             3.38           W 超级空气洗参数7
+[hr]   airWashPara8             3.38           W 超级空气洗参数8
+[hr]   airWashPara5             3.38           W 超级空气洗参数5
+[hr]   airWashPara6             3.38           W 超级空气洗参数6
+[hr]   haier_SoakPrewashSpeed   3.38           W 浸泡/预洗转速(组命令)
+[hr]   rinseHeatTemperature     3.38           W ���洗加热温度
+[hr]   airWashPara3             3.38           W 超级空气洗参数3
+[hr]   airWashPara4             3.38           W 超级空气洗参数4
+[hr]   airWashPara1             3.38           W 超级空气洗参数1
+[hr]   totalElectricityUsed     3.38           累计用电量
+[hr]   airWashPara2             false          W 超级空气洗参数2
+[hr]   purifiedWashStatus       false          W 净水洗程序状态
+[hr]   inWaterSysDiagResult     false          进水系统诊断结果
+[hr]   haier_SpinTime           false          W 脱水时间(组命令)
+[hr]   sendTestCmd              false          W 发送生产测试命令
+[hr]   intelligenceStatus       false          W 智慧洗衣程序状态
+[hr]   washSpeed                0              设定洗涤转速
+[hr]   haier_SoakPrewashStopTime false          W 浸泡/预洗停止时间(组命令)
+[hr]   setSignalThreshold       false          W umesh配对联网信号强度限值下发
+[hr]   highWaterLevelStatus     false          W 高水位功能状态
+[hr]   hardnessValue            0              水硬度值
+[hr]   haier_RinseTime          0              W 漂洗时间(组命令)
+[hr]   haier_SoakPrewashTime    0              W 浸泡/预洗时间(组命令)
+[hr]   airWashPara40            0              W 超级空气洗参数40
+[hr]   clothesRecogResult       0              当前衣物识别结果
+[hr]   preWashStains            false          W 预洗去渍
+[hr]   haier_SoakPrewashRotateTime 0              W 浸泡/预洗转动时间(组命令)
+[hr]   cloudProgId              0              W 云程序编号
+[hr]   box1DischargeResidualLiquid 0              W 墨盒1排残液
+[hr]   box3Volume               0              墨盒3投放量
+[hr]   clothesInfoHW            0              衣物信息高字
+[hr]   haier_SoakPrewashTemperature 1              W 浸泡/预洗温度(组命令)
+[hr]   haier_RinseRotateTime    1              W 漂洗转动时间(组命令)
+[hr]   airWashPara36            1              W 超级空气洗参数36
+[hr]   actualWeight             1              实测衣物重量
+[hr]   airWashPara37            0              W 超级空气洗参数37
+[hr]   airWashPara38            0              W 超级空气洗参数38
+[hr]   airWashPara39            0              W 超级空气洗参数39
+[hr]   airWashPara32            0              W 超级空气洗参数32
+[hr]   rinseSpinSpeed           0              W 漂洗脱水转速
+[hr]   airWashPara33            0              W 超级空气洗参数33
+[hr]   airWashPara34            0              W 超级空气洗参数34
+[hr]   mainWashTime             0              W 设定主洗时间
+[hr]   airWashTime              0              W 空气洗时间
+[hr]   airWashPara35            40             W 超级空气洗参数35
+[hr]   airWashPara30            40             W 超级空气洗参数30
+[hr]   haier_InWaterStopTime    40             W 进水时停止时长
+[hr]   airWashPara31            40             W 超级空气洗参数31
+[hr]   remainingMainWashTime    40             剩余主洗时间
+[hr]   knockingWashingEnabled   false          W 敲敲洗功能使能设定
+[hr]   haier_MainWashRotateTime false          W 主洗转动时间(组命令)
+[hr]   stopCurrentAlarm         false          W 停止报警
+[hr]   drainSysDiagResult       false          排水系统诊断结果
+[hr]   dryCleaningNeeded        false          有无需要干洗的衣物
+[hr]   box4Volume               0              墨盒4投放量
+[hr]   wdLinkageEnable          false          洗烘联动使能
+[hr]   airWashPara29            15             W 超级空气洗参数29
+[hr]   haier_RinseSpeed         15             W 漂洗转速(组命令)
+[hr]   airWashPara25            15             W 超级空气洗参数25
+[hr]   totalWashCycle           15             累计洗涤周期
+[hr]   box2Concentration        0              墨盒2浓度
+[hr]   airWashPara26            0              W 超级空气洗参数26
+[hr]   airWashPara27            0              W 超级空气洗参数27
+[hr]   airWashPara28            0              W 超级空气洗参数28
+[hr]   airWashPara21            0              W 超级空气洗
+3ff6
+参数21
+[hr]   airWashPara22            0              W 超级空气洗参数22
+[hr]   airWashPara23            0              W 超级空气洗参数23
+[hr]   box4Concentration        0              墨盒4浓度
+[hr]   airWashPara24            1              W 超级空气洗参数24
+[hr]   remainingSoftenerStatus  1              柔顺剂余量状态
+[hr]   stainType                0              W 特渍种类
+[hr]   dryStatus                false          W 智能烘干/洗衣程序运行完烘干
+[hr]   airWashPara20                           W 超级空气洗参数20
+[hr]   voiceModuleDataDef                      语音模块数据状态
+[hr]   remoteCtrEnabled         false          远程控制设置使能
+[hr]   haier_MainWashSpeed      false          W 主洗转速(组命令)
+[hr]   creaseResistSoakStatus   false          W 防皱浸泡功能状态
+[hr]   inkBoxDispersantAutoVolume 2              W 墨盒助洗剂自动投放量
+[hr]   runningMode              2              W 运行状态
+[hr]   longTimeAuthorizationStatus true           W 长期授权状态
+[hr]   detergentPercent         100            W 设置洗涤剂投放比例
+[hr]   detergentBPercent        0              设置洗涤剂B投放比例（带AB墨盒使用）
+[hr]   bdDataReportType         false          W 大数据上报类型
+[hr]   soakWashStatus           false          W 浸泡洗功能状态
+[hr]   getBigDataFrame          false          W 查询大数据
+[hr]   airWashPara18            false          W 超级空气洗参数18
+[hr]   mainWashWaterDepth       false          W 主洗水位深度
+[hr]   energySavingStatus       false          W 节能洗功能状态
+[hr]   airWashPara19            0              W 超级空气洗参数19
+[hr]   haier_MainWashWaterLevel 0              W 主洗水位(组命令)
+[hr]   airWashPara14            0              W 超级空气洗参数14
+[hr]   airWashPara15            0              W 超级空气洗参数15
+[hr]   airWashPara16            0              W 超级空气洗参数16
+[hr]   clothesRecogStatus       0              当前衣物识别状态
+[hr]   airWashPara17            false          W 超级空气洗参数17
+[hr]   airWashPara10            false          W 超级空气洗参数10
+[hr]   airWashPara11            false          W 超级空气洗参数11
+[hr]   airWashPara12            false          W 超级空气洗参数12
+[hr]   airWashPara13            false          W 超级空气洗参数13
+[hr]   essenceInjectStatus      false          W 精粹洗衣液投放状态
+[hr]   resnStatus               false          W 预约功能状态
+[hr]   permanentPressStatus     false          W 免熨烫功能状态
+[hr]   wetcleaningProgram       false          W 湿洗程序
+[hr]   box2DischargeResidualLiquid 1              W 墨盒2排残液
+[hr]   unifiedClothingMaterial  1              W 统一衣物材质
+[hr]   setRemainingTimeMM       false          W 设置预约时间分钟
+[hr]   socksAnionStatus         false          W 袜子负离子功能状态
+[hr]   babyEssenceInjectStatus  false          W 母婴精洗液投放状态
+[hr]   voiceStatus              false          W 语音功能开关
+[hr]   standbyTime              false          W 设定待机时间
+[hr]   localSelectAndStartCloudProg false          本机选择启动云程序
+[hr]   localProgName2                          本机程序名2
+[hr]   localProgName1                          本机程序名1
+[hr]   uvSterilizationStatus    false          W 紫外杀菌功能状态
+[hr]   currentCylinderSelectedStatus false          当前筒选中状态
+[hr]   autoSoftenerStatus       true           W 柔顺剂自动投放功能状态
+[hr]   staticStatus             0              W 静置功能状态
+[hr]   box4RemainingStatus      0              墨盒4余量状态
+[hr]   testCmdReceiveStatus     false          生产测试命令接收状态
+[hr]   box4DischargeResidualLiquid false          W 墨盒4排残液
+[hr]   mainWashSpinSpeed        false          W 主洗脱水转速
+[hr]   defSetAllowed            false          是否支持设置默认参数
+[hr]   box1LiquidType           0              墨盒1投放类型
+[hr]   clothesRecogNum          0              识别到的衣物总数量
+[hr]   currentElectricityUsed   0.00           本次用电量
+[hr]   box3Concentration        0              墨盒3浓度
+[hr]   remainingStandbyTime     0              剩余待机时间
+[hr]   haier_ConstantTempStatus 1              W 是否恒温选择(组命令)
+[hr]   toyAnionStatus           1              W 玩具负离子功能状态
+[hr]   serverModeStatus         1              W 服务模式
+[hr]   getAllAlarm              false          W 查询所有报警
+[hr]   buzzerDisabledCurrent    false          蜂鸣音本周期关闭
+[hr] ---- drum 2: 236 attributes ----
+[hr]   drum-group: detergentDrainageAndCleanStatus1..detergentDrainageAndCleanStatus3 (3 of 3 present)
+[hr]   drum-group: airWashPara1..airWashPara3 (3 of 3 present)
+[hr]   drum-group: airWashPara31..airWashPara33 (3 of 3 present)
+[hr]   drum-group: airWashPara21..airWashPara23 (3 of 3 present)
+[hr]   drum-group: airWashPara11..airWashPara13 (3 of 3 present)
+[hr]   drum-group: localProgName1..localProgName3 (2 of 3 present)
+[hr]   6 attribute base(s) carry a per-drum digit - drums may share one device
+[hr]   drum 3 = 滚筒洗衣机2
+[hr] ---- drum 3 digital model: 滚筒洗衣机2 (410A1D063E) doc=68463 ----
+[hr]   brightenerInjectStatus   true           W 亮色助洗剂投放状态
+[hr]   doorLockStatus           true           门锁状态
+[hr]   box1RemainingStatus      0              墨盒1余量状态
+[hr]   loosenStatus             false          W 洗衣程序运行完抖散
+[hr]   softenerInjectStatus     45             W 柔顺亮白剂投放状态
+[hr]   targetLaundryProcedure   45             W 程序存储位置编号
+[hr]   washTemp                 40             W 洗涤水温
+[hr]   haier_HeatingSpeed       false          W 加热转速(组命令)
+[hr]   instantThrowStatus       false          W 瞬抛功能状态
+[hr]   spinSysDiagResult        false          脱水系统诊断结果
+[hr]   freshAir                 false          W 新风功能
+[hr]   nightWashStatus          false          W 夜间洗功能状态
+[hr]   haier_HeatingStopTime    0              W 加热停止时间(组命令)
+[hr]   remainingDispersantStatus 0              助洗剂余量状态
+[hr]   voiceModuleWakeStatus    false          W 语音模块唤醒状态
+[hr]   haier_HeatingRotateTime  false          W 加热转动时间(组命令)
+[hr]   dataSynParam             false          W 同步数据参数
+[hr]   haier_InWaterSpeed       false          W 进水时转速(组命令)
+[hr]   resnTime                 false          W 预约时间
+[hr]   haier_InWaterRotateTime  false          W 进水时转动时长
+[hr]   autoDisinfectantStatus   false          W 消毒剂自动投放功能状态
+[hr]   clothesIdIndex           0              当前上报的衣物序号
+[hr]   endDisplayDuration       0              W End显示持续时间
+[hr]   cloudProgSrc             2              W 云程序启动来源
+[hr]   shoesAnionStatus         false          W 运动鞋负离子功能状态
+[hr]   photoPlasmaCareTime      0              W 光等离子护理时间
+[hr]   airWashTempLevel         0              W 空气洗温度档位
+[hr]   box2LiquidType           0              墨盒2投放类型
+[hr]   startProgram             1              W 收到组命令是否启动
+[hr]   remainingDetergentStatus 1              洗涤剂余量状态
+[hr]   dryTime                  0              W 烘干时间
+[hr]   remainingTimeHH          0              当前剩余/预约时间小时
+[hr]   forceDelete              false          强制删除
+[hr]   washerDryLevel           1              W 烘干强度
+[hr]   onOffStatus              true           W 开关机状态
+[hr]   voiceModuleWakeUp        false          W 语音模块关机状态唤醒
+[hr]   grBoxConcentration       false          W 墨盒浓度（组命令）
+[hr]   getAllProperty           false          W 查询所有属性
+[hr]   antiAllergyStatus        false          W 防过敏功能状态
+[hr]   unifiedProgramSettings   56             W 统一程序设定
+[hr]   voiceModuleOnOffStatus   false          W 设置语音模块开关
+[hr]   careSwitch               false          W 护理功能
+[hr]   spaRinseHeatStatus       false          W SPA漂洗加热功能
+[hr]   detergentType            1              洗涤剂浓度
+[hr]   luxuryScentRetentionWashStatus false          W 留香洗功能状态
+[hr]   box3DischargeResidualLiquid 0              W 墨盒3排残液
+[hr]   voiceModuleVolume        0              W 设置语音模块音量
+[hr]   standbyTimeExtended      false          延时待机时间设定有无
+[hr]   box2Volume               0              墨盒2投放量
+[hr]   rinseWaterLevel          false          W 漂洗水位设定
+[hr]   wdLinkageStatus          false          W 洗烘联动功能状态
+[hr]   returnStandby            0              W 回待机
+[hr]   box3LiquidType           0              墨盒3投放类型
+[hr]   antiCrease               false          W 抗皱功能
+[hr]   haier_SoftenerWeight     1              W 柔顺剂投放量
+[hr]   box5LiquidPercent        1              W 墨盒5投放比例
+[hr]   weight                   1              W 设定衣物重量(运行后确定的重量)
+[hr]   dryMode                  0              W 烘干程序
+[hr]   clothesInfoMW            0              衣物信息中字
+[hr]   box3RemainingStatus      0              墨盒3余量状态
+[hr]   turnStopRatioAddTimingSequence 141            W 转停比附加时序
+[hr]   totalWaterUsed           141            累计用水量
+[hr]   remainingTimeMM          43             当前剩余/预约时间分钟
+[hr]   box2RemainingStatus      0              墨盒2余量状态
+[hr]   buzzerDisabled           false          W 蜂鸣音静音
+[hr]   photoPlasmaStatus        false          W 光等离子功能
+[hr]   drySysDiagResult         false          烘干系统诊断结果
+[hr]   laundryCycleStatus       true           程序是否已运行
+[hr]   dispersantInjectStatus   false          W 净白助洗剂投放状态
+[hr]   dryProgFlag              false          W 烘干程序标志位
+[hr]   childLockStatus          false          W 童锁状态
+[hr]   dryType                  0              W 烘干方式
+[hr]   box5InjectStatus         0              W 墨盒5投放功能状态
+[hr]   clothesInfoLW            0              衣物信息低字
+[hr]   cyclePhase               5              洗涤阶段
+[hr]   steamWashStatus          false          W 蒸汽洗状态
+[hr]   softenerPercent          100            W 设置柔顺剂投放比例
+[hr]   autoDetergentStatus      true           W 洗涤剂自动投放功能状态
+[hr]   currentWashCycle         13             周期内累计洗涤次数
+[hr]   speedUpStatus            false          W 加速洗功能状态
+[hr]   dirtyLevel               0              W 脏污度
+[hr]   box1LiquidPercent        false          W 墨盒1投放比例
+[hr]   detergentBStatus         false          W 洗涤剂B投放状态
+[hr]   currentWaterUsed         1              本次用水量
+[hr]   haier_MainWashStopTime   2              W 主洗停止时间(组命令)
+[hr]   clothesAnionStatus       2              W 衣物负离子功能状态
+[hr]   remainingRinseTimes      2              剩余漂洗次数
+[hr]   message                  0              提示信息
+[hr]   grBoxLiquidType          true           W 投放剂种类
+[hr]   doorStatus               true           筒门状态
+[hr]   box1Volume               0              墨盒1投放量
+[hr]   haier_RinseStopTime      false          W 漂洗停止时间(组命令)
+[hr]   washSysDiagResult        false          洗涤系统诊断结果
+[hr]   remoteCtrValid           false          远程控制有无
+[hr]   box4LiquidType           0              墨盒4投放类型
+[hr]   box1Concentration        0              墨盒1浓度
+[hr]   defSetStatus             5              W 默认参数设置标识
+[hr]   haier_DetergentWeight    5              W 洗涤剂投放量
+[hr]   rinseTimes               false          W 设定漂洗次数
+[hr]   remotePowerOn            false          W 远程开机启用状态
+[hr]   softenerConcentrationType 1              柔顺剂浓度
+[hr]   haier_SoakPrewashSelection false          W 浸泡/预洗阶段选择(组命令)
+[hr]   strongStatus             false          W 强力去污功能状态
+[hr]   airWashPara9             1000           W 超级空气洗参数9
+[hr]   spinSpeed                1000           W 脱水转速
+[hr]   airWashPara7             3.21           W 超级空气洗参数7
+[hr]   airWashPara8             3.21           W 超级空气洗参数8
+[hr]   airWashPara5             3.21           W 超级空气洗参数5
+[hr]   airWashPara6             3.21           W 超级空气洗参数6
+[hr]   haier_SoakPrewashSpeed   3.21           W 浸泡/预洗转速(组命令)
+[hr]   rinseHeatTemperature     3.21           W 漂洗加热温度
+[hr]   airWashPara3             3.21           W 超级空气洗参数3
+[hr]   airWashPara4             3.21           W 超级空气洗参数4
+[hr]   airWashPara1             3.21           W 超级空气洗参数1
+[hr]   totalElectricityUsed     3.21           累计用电量
+[hr]   airWashPara2             false          W 超级空气洗参数2
+[hr]   purifiedWashStatus       false          W 净水洗程序状态
+[hr]   box4LiquidPercent        false          W 墨盒4投放比例
+[hr]   inWaterSysDiagResult     false          进水系统诊断结果
+[hr]   haier_SpinTime           false          W 脱水时间(组命令)
+[hr]   sendTestCmd              false          W 发送生产测试命令
+[hr]   intelligenceStatus       false          W 智慧洗衣程序状态
+[hr]   washSpeed                0              设定洗涤转速
+[hr]   haier_SoakPrewashStopTime false          W 浸泡/预洗停止时间(组命令)
+[hr]   setSignalThreshold       false          W umesh配对联网信号强度限值下发
+[hr]   highWaterLevelStatus     false          W 高水位功能状态
+[hr]   hardnessValue            0              水硬度值
+[hr]   box4InjectStatus         false          W 墨盒4投放功能状态
+[hr]   box3InjectStatus         false          W 墨盒3投放功能状态
+[hr]   haier_RinseTime          0              W 漂洗时间(组命令)
+[hr]   haier_SoakPrewashTime    0              W 浸泡/预洗时间(组命令)
+[hr]   airWashPara40            0              W 超级空气洗参数40
+[hr]   clothesRecogResult       0              当前衣物识别结果
+[hr]   box2InjectStatus         false          W 墨盒2投放功能状态
+[hr]   box1InjectStatus         false          W 墨盒1投放功能状态
+[hr]   preWashStains            false          W 预洗去渍
+[hr]   haier_SoakPrewashRotateTime 1              W 浸泡/预洗转动时间(组命令)
+[hr]   cloudProgId              1              W 云程序编号
+[hr]   box1DischargeResidualLiquid 0              W 墨盒1排残液
+[hr]   box3Volume               0              墨盒3投放量
+[hr]   clothesInfoHW            0              衣物信息高字
+[hr]   haier_SoakPrewashTemperature 1              W 浸泡/预洗温度(组命令)
+[hr]   haier_RinseRotateTime    1              W 漂洗转动时间(组命令)
+[hr]   airWashPara36            1              W 超级空气洗参数36
+[hr]   actualWeight             1              实测衣物重量
+[hr]   airWashPara37            0              W 超级空气洗参数37
+[hr]   airWashPara38            0              W 超级空气洗参数38
+[hr]   airWashPara39            0              W 超级空气洗参数39
+[hr]   airWashPara32            0              W 超级空气洗参数32
+[hr]   rinseSpinSpeed           0              W 漂洗脱水转速
+[hr]   airWashPara33            0              W 超级空气洗参数33
+[hr]   airWashPara34            0              W 超级空气洗参数34
+[hr]   mainWashTime             0              W 设定主洗时间
+[hr]   airWashTime              0              W 空气洗时间
+[hr]   airWashPara35            16             W 超级空气洗参数35
+[hr]   airWashPara30            16             W 超级空气洗参数30
+[hr]   haier_InWaterStopTime    16             W 进水时停止时长
+[hr]   airWashPara31            16             W 超级空气洗参数31
+[hr]   remainingMainWashTime    16             剩余主洗时间
+[hr]   knockingWashingEnabled   false          W 敲敲洗功能使能设定
+[hr]   haier_MainWashRotateTime false          W 主洗转动时间(组命令)
+[hr]   stopCurrentAlarm         false          W 停止报警
+[hr]   drainSysDiagResult       false          排水系统诊断结果
+[hr]   dryCleaningNeeded        false          有无需要干洗的衣物
+[hr]   box4Volume               0              墨盒4投放量
+[hr]   wdLinkageEnable          false          洗烘联动使能
+[hr]   airWashPara29            13             W 超级空气洗参数29
+[hr]   haier_RinseSpeed         13             W 漂洗转速(组命令)
+[hr]   airWashPara25            13             W 超级空气洗参数25
+[hr]   totalWashCycle           13             累计洗涤周期
+[hr]   box2Concentration        0              墨盒2浓度
+[hr]   airWashPara26            0              W 超级空气洗参数26
+[hr]   airWashPara27            0              W 超级空气洗参数27
+[hr]   airWashPara28            0              W 超级空气洗参数28
+[hr]   airWashPara21            0              W 超级空气洗参数21
+[hr]   airWashPara22            0              W 超级空气洗参数22
+[hr]   airWashPara23            0              W 超级空气洗参数23
+[hr]   box4Concentration        0              墨盒4浓度
+[hr]   airWashPara24            1              W 超级空气洗参数24
+[hr]   remainingSoftenerStatus  1              柔顺剂余量状态
+[hr]   stainType                0              W 特渍种类
+[hr]   dryStatus                false          W 智能烘干/洗衣程序运行完烘干
+[hr]   airWashPara20                           W 超级空气洗参数20
+[hr]   voiceModuleDataDef                      语音模块数据状态
+[hr]   remoteCtrEnabled         false          远程控制设置使能
+[hr]   haier_MainWashSpeed      false          W 主洗转速(组命令)
+[hr]   creaseResistSoakStatus   false          W 防皱浸泡功能状态
+[hr]   inkBoxDispersantAutoVolume 1              W 墨盒助洗剂自动投放量
+[hr]   runningMode              1              W 运行状态
+[hr]   longTimeAuthorizationStatus true           W 长期授权状态
+[hr]   detergentPercent         100            W 设置洗涤剂投放比例
+[hr]   detergentBPercent        0              设置洗涤剂B投放比例（带AB墨盒使用）
+[hr]   bdDataReportType         false          W 大数据上报类型
+[hr]   soakWashStatus           false          W 浸泡洗功能状态
+[hr]   getBigDataFrame          false          W 查询大数据
+[hr]   airWashPara18            false          W 超级空气洗参数18
+[hr]   mainWashWaterDepth       false          W 主洗水位深度
+[hr]   energySavingStatus       false          W 节能洗功能状态
+[hr]   airWashPara19            0              W 超级空气洗参数19
+[hr]   haier_MainWashWaterLevel 0              W 主洗水位(组命令)
+[hr]   airWashPara14            0              W 超级空气洗参数14
+[hr]   airWashPara15            0              W 超级空气洗参数15
+[hr]   airWashPara16            0              W 超级空气洗参数16
+[hr]   clothesRecogStatus       0              当前衣物识别状态
+[hr]   airWashPara17            false          W 超级空气洗参数17
+[hr]   airWashPara10            false          W 超级空气洗参数10
+[hr]   airWashPara11            false          W 超级空气洗参数11
+[hr]   airWashPara12            false          W 超级空气洗参数12
+[hr]   airWashPara13            false          W 超级空气洗参数13
+[hr]   essenceInjectStatus      false          W 精粹洗衣液投放状态
+[hr]   resnStatus               false          W 预约功能状态
+[hr]   permanentPressStatus     false          W 免熨烫功能状态
+[hr]   box2LiquidPercent        false          W 墨盒2投放比例
+[hr]   ningzhuWashingstatus     false          W 凝珠洗功能状态
+[hr]   wetcleaningProgram       false          W 湿洗程序
+[hr]   box2DischargeResidualLiquid 1              W 墨盒2排残液
+[hr]   unifiedClothingMaterial  1              统一衣物材质
+[hr] ---- drum 3: 217 attributes ----
+[hr]   drum-group: airWashPara1..airWashPara3 (3 of 3 present)
+[hr]   drum-group: airWashPara31..airWashPara33 (3 of 3 present)
+[hr]   drum-group: airWashPara21..airWashPara23 (3 of 3 present)
+[hr]   drum-group: airWashPara11..airWashPara13 (3 of 3 present)
+[hr]   4 attribute base(s) carry a per-drum digit - drums may share one device
+[hr] mapping check: confirm drum1..drum3 left-to-right matches the physical drums; if not, swap with `haier swap <a> <b>`
