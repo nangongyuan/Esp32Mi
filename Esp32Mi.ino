@@ -164,7 +164,7 @@ static void on_bf_msg(const evt_t *e) {
     }
     bool ok = on ? haier_cmd_start(drum) : haier_cmd_pause(drum);
     app_log("bf: drum%d %s -> %s", drum + 1, on ? "start" : "pause", ok ? "sent" : "no gateway");
-    if (!ok) bemfa_publish_soon(k_bf_drum_state[drum], "网关未连接，指令未执行");
+    if (!ok) bemfa_publish_soon(k_bf_drum_state[drum], "##off");
   } else {
     app_log("bf: rx %.24s=%.16s", topic, msg);
   }

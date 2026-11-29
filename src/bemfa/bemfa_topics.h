@@ -43,31 +43,22 @@ static const char *const k_bf_drum_cmd[HAIER_MAX_DRUMS] = BEMFA_DRUM_CMD_TOPICS;
 
 static const char *const k_bf_member_topic[PRESENCE_MAX] = BEMFA_MEMBER_TOPICS;
 
+// --- 米家 004 传感器的消息格式 -------------------------------------------
+// 米家只解析 "#温度#湿度#开关#" 这三个数值位（见 cloud.bemfa.com/docs/src/speaker_mi.html），
+// 自由文本（"桶1 洗涤中，剩余32分钟"）会被丢弃 —— 2026-11-29 实测：这么发时米家把整个设备
+// 过滤掉，绑定页能看到设备、点同步提示成功，但设备不入库，小爱也只回"好呀"不下发。
+// 现在把剩余分钟放进温度位（0-99），开关位表示"是否在洗"；文本状态在局域网网页里看。
 static inline void bf_text_wash(char *o, size_t n, int drum, uint8_t state, uint16_t remain_min,
                                 uint16_t fault) {
-  switch (state) {
-    case WASH_RUN:
-      if (remain_min) snprintf(o, n, "桶%d 洗涤中，剩余%u分钟", drum + 1, (unsigned)remain_min);
-      else snprintf(o, n, "桶%d 洗涤中", drum + 1);
-      break;
-    case WASH_PAUSE:
-      if (remain_min) snprintf(o, n, "桶%d 已暂停，剩余%u分钟", drum + 1, (unsigned)remain_min);
-      else snprintf(o, n, "桶%d 已暂停", drum + 1);
-      break;
-    case WASH_DONE: snprintf(o, n, "桶%d 洗涤完成", drum + 1); break;
-    case WASH_FAULT: snprintf(o, n, "桶%d 故障(%u)", drum + 1, (unsigned)fault); break;
-    case WASH_OFF: snprintf(o, n, "桶%d 关机", drum + 1); break;
-    default: snprintf(o, n, "未连接"); break;  // unknown/offline: the link, not one drum
-  }
+  (void)drum;
+  (void)fault;
+  bool running = (state == WASH_RUN || state == WASH_PAUSE);
+  unsigned mins = running ? (remain_min > 99 ? 99 : remain_min) : 0;
+  snprintf(o, n, "#%u##%s", mins, running ? "on" : "off");
 }
 
 static inline const char *bf_text_presence(uint8_t st) {
-  switch (st) {
-    case PR_ST_HOME: return "在家";
-    case PR_ST_AWAY: return "离家";
-    case PR_ST_MAYBE_AWAY: return "可能离家";
-    default: return "未知";
-  }
+  return st == PR_ST_HOME ? "##on" : "##off";
 }
 
 // 米家 switch topics speak exactly on/off, nothing else.

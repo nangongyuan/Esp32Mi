@@ -264,8 +264,8 @@ static void cmd_bemfa(int argc, char **argv) {
     }
     out("pub %s \"%s\" -> %d", argv[2], msg, bemfa_publish(argv[2], msg) ? 1 : 0);
   } else if (!strcmp(sub, "test")) {
-    int ok = bemfa_publish(k_bf_drum_state[0], "桶1 测试消息") ? 1 : 0;
-    if (k_bf_member_topic[0]) ok += bemfa_publish(k_bf_member_topic[0], "在家") ? 1 : 0;
+    int ok = bemfa_publish(k_bf_drum_state[0], "#45##on") ? 1 : 0;
+    if (k_bf_member_topic[0]) ok += bemfa_publish(k_bf_member_topic[0], "##on") ? 1 : 0;
     out("test queued=%d", ok);
   } else if (!strcmp(sub, "topics")) {
     for (int i = 0; i < HAIER_MAX_DRUMS; i++)
@@ -448,10 +448,15 @@ static void handle(char *line) {
             (unsigned long)g_st.hr_msgs_err);
         for (int i = 0; i < haier_cl_drums(); i++) {
           const wash_drum_t *d = &g_st.wash[i];
-          char buf[64];
-          bf_text_wash(buf, sizeof buf, i, d->state, d->remain_min == WASH_U16_NA ? 0 : d->remain_min,
-                       d->fault);
-          out("  drum%d %-10s %s", i + 1, haier_cl_drum_name(i), buf);
+          // 巴法云上的消息已经是 "#分钟##on/off" 的米家格式，人看不了，这里单独给个可读版
+          const char *w = d->state == WASH_RUN     ? "洗涤中"
+                          : d->state == WASH_PAUSE ? "暂停"
+                          : d->state == WASH_DONE  ? "已洗完"
+                          : d->state == WASH_FAULT ? "故障"
+                          : d->state == WASH_OFF   ? "关机"
+                                                   : "未知";
+          unsigned rm = d->remain_min == WASH_U16_NA ? 0 : d->remain_min;
+          out("  drum%d %-10s %s 剩余%u分钟", i + 1, haier_cl_drum_name(i), w, rm);
         }
       }
     } else {
