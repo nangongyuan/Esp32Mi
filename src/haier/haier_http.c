@@ -8,6 +8,9 @@
 #include <string.h>
 #include <strings.h>
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
@@ -116,8 +119,44 @@ static void close_all(void) {
   }
 }
 
+// Everything below shares one ssl context, one socket and one body buffer, so requests from the
+// poll task, the token task, the console and the web UI are serialised here. Recursive because a
+// request that needs to refresh the token first (token_maybe_refresh) comes back through this.
+static SemaphoreHandle_t s_lock;
+static char s_host_short[40];  // last request's host, for the failure log
+
+static const char *err_stage(int e) {
+  switch (e) {
+    case -2: return "lock";
+    case -1: return "url";
+    case 10: return "dns";
+    case 11: return "socket";
+    case 12: return "connect";
+    case 13: return "connect-wait";
+    case 14: return "connect-err";
+    case 20: case 21: case 22: case 23: case 24: case 25: case 26: return "tls";
+    case 30: case 31: case 32: case 33: return "request";
+    case 34: case 35: return "body";
+    case 40: return "http-status";
+    default: return "?";
+  }
+}
+
+void hr_http_begin(void) {
+  if (!s_lock) s_lock = xSemaphoreCreateRecursiveMutex();
+}
+
+static bool lock_take(void) {
+  if (!s_lock) hr_http_begin();
+  return s_lock && xSemaphoreTakeRecursive(s_lock, portMAX_DELAY) == pdTRUE;
+}
+
+static void lock_give(void) {
+  if (s_lock) xSemaphoreGiveRecursive(s_lock);
+}
+
 // One full request cycle. `method` is "POST" or "GET"; body may be NULL.
-static void request(const char *method, const char *url, const char *headers, const char *body,
+static void request_raw(const char *method, const char *url, const char *headers, const char *body,
                     hr_http_result_t *out) {
   memset(out, 0, sizeof *out);
   if (s_body) s_body[0] = 0;
@@ -128,6 +167,7 @@ static void request(const char *method, const char *url, const char *headers, co
     out->err = -1;
     return;
   }
+  snprintf(s_host_short, sizeof s_host_short, "%s", u.host);
 
   
   struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
@@ -138,6 +178,12 @@ static void request(const char *method, const char *url, const char *headers, co
     return;
   }
   ((struct sockaddr_in *)res->ai_addr)->sin_port = htons(u.port);
+  {
+    char ip[16];
+    uint32_t a = ((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr;
+    snprintf(ip, sizeof ip, "%u.%u.%u.%u", a & 0xff, (a >> 8) & 0xff, (a >> 16) & 0xff, a >> 24);
+    st_log("http: %s -> %s:%u", u.host, ip, u.port);
+  }
   s_fd = socket(res->ai_family, res->ai_socktype, 0);
   if (s_fd < 0) {
     out->err = 11;
@@ -200,16 +246,20 @@ static void request(const char *method, const char *url, const char *headers, co
     mbedtls_ssl_set_bio(&s_ssl, &s_fd, bio_send, bio_recv, NULL);
 
     uint32_t t0 = (uint32_t)(esp_timer_get_time() / 1000);
+    int tries = 0;
     while ((rc = mbedtls_ssl_handshake(&s_ssl)) != 0) {
       if (rc != MBEDTLS_ERR_SSL_WANT_READ && rc != MBEDTLS_ERR_SSL_WANT_WRITE) {
         out->err = 24;
         st_log("hr: handshake rc=%d", rc);
         goto done;
       }
+      if (++tries <= 3) st_log("hr: hs rc=%d try %d", rc, tries);
       if ((uint32_t)(esp_timer_get_time() / 1000) - t0 > HR_TIMEOUT_MS) {
         out->err = 25;
+        st_log("hr: hs timeout rc=%d tries=%d state=%d", rc, tries, (int)mbedtls_ssl_get_bytes_avail(&s_ssl));
         goto done;
       }
+      vTaskDelay(2);  // a non-blocking socket returns WANT_READ at once; do not spin core 0 flat
     }
     if ((rc = mbedtls_ssl_get_verify_result(&s_ssl)) != 0) {
       out->err = 26;
@@ -260,7 +310,11 @@ static void request(const char *method, const char *url, const char *headers, co
         b += k;
         left -= (size_t)k;
       } else if (k < 0 && u.tls && (k == MBEDTLS_ERR_SSL_WANT_WRITE || k == MBEDTLS_ERR_SSL_WANT_READ)) {
+        // Non-blocking socket: never spin. lwip's tcpip thread has to run for the write to drain,
+        // and on this chip a tight spin here starves it for the whole timeout (handshake stalled
+        // at 15 s with the peer's reply untouched in the receive queue).
         if ((uint32_t)(esp_timer_get_time() / 1000) - t0 > HR_TIMEOUT_MS) ok = false;
+        vTaskDelay(2);
       } else {
         ok = false;
       }
@@ -294,8 +348,14 @@ static void request(const char *method, const char *url, const char *headers, co
       int k = u.tls ? mbedtls_ssl_read(&s_ssl, chunk, sizeof chunk) : (int)recv(s_fd, chunk, sizeof chunk, 0);
       if (k == 0) break;  // orderly close
       if (k < 0) {
-        if (u.tls && (k == MBEDTLS_ERR_SSL_WANT_READ || k == MBEDTLS_ERR_SSL_WANT_WRITE)) continue;
-        if (!u.tls && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+        if (u.tls && (k == MBEDTLS_ERR_SSL_WANT_READ || k == MBEDTLS_ERR_SSL_WANT_WRITE)) {
+          vTaskDelay(2);  // same reason as above: let lwip deliver before asking again
+          continue;
+        }
+        if (!u.tls && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+          vTaskDelay(2);
+          continue;
+        }
         break;
       }
       if (!header_done) {
@@ -333,6 +393,23 @@ static void request(const char *method, const char *url, const char *headers, co
 done:
   if (res) freeaddrinfo(res);
   close_all();
+  // One line per failed request, with the stage code: DNS / socket / connect / TLS / HTTP all
+  // collapse into status 0 otherwise, which is impossible to debug from the callers.
+  if (out->err) st_log("http: %s %s err %d (stage %s)", method, s_host_short, out->err,
+                       err_stage(out->err));
+}
+
+// The body buffer stays owned by whoever holds the lock; callers parse it before the next request,
+// which is what the single-instance design has always required.
+static void request(const char *method, const char *url, const char *headers, const char *body,
+                    hr_http_result_t *out) {
+  if (!lock_take()) {
+    memset(out, 0, sizeof *out);
+    out->err = -2;  // lock unavailable: treat as a transport failure, never a silent empty answer
+    return;
+  }
+  request_raw(method, url, headers, body, out);
+  lock_give();
 }
 
 void hr_http_post(const char *url, const char *headers, const char *body, hr_http_result_t *out) {

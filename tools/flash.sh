@@ -54,8 +54,12 @@ mkdir -p "$BUILD"
 # upload.maximum_size comes from the *menu* scheme (1.25 MB with the default 4 MB table), while
 # partitions.csv gives app0 6 MB. Override the property so the size check matches the real
 # partition instead of refusing a perfectly healthy 2 MB image later on.
-"$CLI" compile -b "$FQBN" --output-dir "$BUILD" --warnings default \
-  --build-property "upload.maximum_size=6291456" "$SKETCH"
+# --build-path keeps the object files between runs: arduino-cli's default cache is a temp
+# directory that gets thrown away, which turned every build into a 40+ minute core rebuild.
+# Only the .bin/.elf in $BUILD are what esptool consumes, so artifacts and objects can live apart.
+mkdir -p "$ROOT/.tmp/abuild"
+"$CLI" compile -b "$FQBN" --build-path "$ROOT/.tmp/abuild" --output-dir "$BUILD" \
+  --warnings default --build-property "upload.maximum_size=6291456" "$SKETCH"
 
 [[ $BUILD_ONLY == 1 ]] && { echo "== build only, artifacts in $BUILD"; exit 0; }
 

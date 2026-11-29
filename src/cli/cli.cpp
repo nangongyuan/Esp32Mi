@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+#include "freertos/task.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,6 +95,7 @@ static const char *token_name(uint8_t s) {
 // ---------------------------------------------------------------- commands
 static void cmd_status(void) {
   out("== system");
+  out("loop_stack_free=%lu", (unsigned long)uxTaskGetStackHighWaterMark(NULL));
   out("uptime_s=%lu heap=%lu heap_min=%lu psram=%lu evt_drop=%lu", (unsigned long)g_st.uptime_s,
       (unsigned long)g_st.heap_free, (unsigned long)g_st.heap_min, (unsigned long)g_st.psram_free,
       (unsigned long)g_st.evt_drops);
@@ -432,6 +434,13 @@ static void handle(char *line) {
       if (argc > 2 && !strcmp(argv[2], "kick")) {
         haier_gw_kick();
         out("gateway session dropped; backoff then resubscribe");
+      } else if (argc > 2 && !strcmp(argv[2], "fake")) {
+        haier_gw_fake_push();
+        out("fake push decoded: watch msg/err in 'status'");
+      } else if (argc > 2 && !strcmp(argv[2], "soak")) {
+        int n = (argc > 3) ? atoi(argv[3]) : 100;
+        haier_gw_fake_soak(n);
+        out("soak %d frames", n);
       } else {
         out("ws=%d state=%s conn=%lu drop=%lu msg=%lu err=%lu", g_st.hr_ws_up ? 1 : 0,
             g_st.hr_ws_state, (unsigned long)g_st.hr_ws_connects,

@@ -9,6 +9,8 @@
 // 8 KB: the two TLS record buffers (16 KB each) and the handshake transcript go to PSRAM; the
 // per-object allocations (a few hundred bytes) stay internal, where they are fast and where the
 // Wi-Fi supplicant expects them.
+// mbedTLS record/handshake buffers are large and long-lived; keeping them in PSRAM is what leaves
+// enough internal heap for lwIP + BLE + the WSS session at the same time.
 #define HR_MEM_PSRAM_MIN (8 * 1024)
 
 static void *ps_calloc(size_t n, size_t size) {

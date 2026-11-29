@@ -26,6 +26,7 @@
 #include "src/config.h"
 #include "src/evt/evt.h"
 #include "src/haier/haier_client.h"
+#include "src/haier/haier_http.h"
 #include "src/haier/haier_cmd.h"
 #include "src/haier/haier_gw.h"
 #include "src/haier/haier_model.h"
@@ -294,6 +295,7 @@ static void boot_button_tick(void) {
 void setup(void) {
   Serial.begin(115200);
   hr_mem_begin();  // mbedTLS record buffers -> PSRAM (must run before Wi-Fi/BLE allocate)
+  hr_http_begin();  // serialise the shared HTTPS session (poll vs token vs console)
   st_init();
   g_st.reset_reason = reset_reason();
 

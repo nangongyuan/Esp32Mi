@@ -6,8 +6,12 @@
 //    from becoming three copies in internal RAM.
 //  * esp_crt_bundle for verification: 200 root CAs are compiled into the core
 //    (MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL), haier.net certs chain to public roots.
-//  * Only ONE instance is legal at a time: the token state machine serialises HTTPS and the
-//    WSS handshake (M4) so the two TLS sessions never overlap - the memory budget depends on it.
+//  * Only ONE instance exists (shared ssl context, socket and body buffer), so every call is
+//    serialised on a recursive mutex: the poll task, the token task, the console and the web UI
+//    all reach this module. Without it, one request's teardown closed the socket another task was
+//    still reading - lwip assert on a deleted netconn mbox, i.e. a reboot mid-wash.
+//  * The mutual exclusion with the WSS session is separate: the gateway tears its link down
+//    before any HTTPS poll (see haier_gw.c). 
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -22,6 +26,9 @@ typedef struct {
   int err;         // errno / mbedtls-ish failure code, 0 = ok
   size_t body_len; // response body bytes in the shared buffer
 } hr_http_result_t;
+
+// Create the serialisation lock. Called once from setup() before any task can issue a request.
+void hr_http_begin(void);
 
 // Synchronous one-shot POST. `body` may be NULL (treated as ""). The response body (JSON) is
 // written into the module's PSRAM buffer and stays valid until the next call - callers parse

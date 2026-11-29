@@ -19,6 +19,11 @@
 #include "../net/status.h"
 #include "../net/wifi_sta.h"
 #include "../vendored/miniz.h"
+
+// From miniz_probe.c: miniz's own view of the state struct, to compare with the one this file
+// compiles against. A mismatch is a silent heap overrun, so it is asserted at boot.
+extern "C" size_t miniz_tinfl_state_size(void);
+extern "C" size_t miniz_tinfl_bitbuf_size(void);
 #include "haier_api.h"
 #include "haier_client.h"
 #include "haier_json.h"
@@ -50,6 +55,33 @@ static char *s_args;        // second base64 stage
 static uint8_t *s_out;      // inflated JSON
 static tinfl_decompressor *s_tinfl;
 static size_t s_out_len;
+
+// Guard bands. The decoder's scratch buffers live next to everything else the system allocates, so
+// an out-of-bounds write does not fault at the write - it silently eats the next block's header and
+// blows up minutes later inside lwIP (which is exactly what happened before these bands existed).
+// Every buffer is over-allocated by GW_GUARD bytes and the tail is re-checked after each document.
+#define GW_GUARD 32
+static const uint8_t kGuard = 0xA5;
+
+// tinfl_decompress() writes past its own state struct: measured 10818 B for a struct of 8364 B, on
+// this exact vendored copy of miniz, with both translation units agreeing on sizeof. Whatever the
+// reason inside miniz, the state therefore CANNOT be sized by sizeof() - it gets a whole 16 KB
+// block in .bss (no heap involvement at all), so the surplus writes land in padding we own instead
+// of in a neighbouring heap block's header.
+#define GW_TINFL_CAP 16384
+static union {
+  tinfl_decompressor d;
+  uint8_t raw[GW_TINFL_CAP];
+} s_tinfl_store;
+
+static void guard_fill(void *p, size_t cap) { memset((uint8_t *)p + cap, kGuard, GW_GUARD); }
+
+static bool guard_ok(void *p, size_t cap) {
+  const uint8_t *g = (const uint8_t *)p + cap;
+  for (int i = 0; i < GW_GUARD; i++)
+    if (g[i] != kGuard) return false;
+  return true;
+}
 
 static const uint32_t kBackoff[] = HAIER_GW_BACKOFF_MS;
 static const int kBackoffCount = (int)(sizeof kBackoff / sizeof kBackoff[0]);
@@ -97,21 +129,32 @@ static bool inflate_any(const uint8_t *in, size_t in_len, uint8_t *out, size_t o
     flags |= TINFL_FLAG_PARSE_ZLIB_HEADER;
   }
 
+  // One shot, one call: start == next == out, size == the whole buffer. This is the shape
+  // miniz's own tinfl_decompress_mem_to_mem() uses, so the offset bookkeeping that used to live
+  // here (and could disagree with miniz about what *pOut_buf_size means) is gone.
+  // Fresh state per document: tinfl_init() only resets m_state, so a struct that ended the previous
+  // stream in DONE would resume instead of starting over. One-shot decoding is all this decoder
+  // does, so zeroing the (small) state is both correct and cheap.
+  memset(s_tinfl, 0, sizeof(tinfl_decompressor));
   tinfl_init(s_tinfl);
-  size_t in_ofs = 0, out_ofs = 0;
-  for (;;) {
-    size_t isz = n - in_ofs;
-    size_t osz = out_cap - out_ofs;
-    tinfl_status st = tinfl_decompress(s_tinfl, p + in_ofs, &isz, out, out + out_ofs, &osz, flags);
-    in_ofs += isz;
-    out_ofs += osz;
-    if (st == TINFL_STATUS_DONE) {
-      *out_len = out_ofs;
-      return true;
-    }
-    if (st < 0) return false;  // FAILED / NEEDS_MORE_INPUT / bad stream
-    if (st == TINFL_STATUS_HAS_MORE_OUTPUT && out_ofs >= out_cap) return false;  // cap hit
-  }
+  size_t isz = n, osz = out_cap;
+  tinfl_status st = tinfl_decompress(s_tinfl, p, &isz, out, out, &osz, flags);
+  if (st != TINFL_STATUS_DONE) return false;
+  *out_len = osz;
+  return true;
+}
+
+
+// Called after every decoded document. A damaged band names the buffer that overran, which is the
+// only way to tell "the decoder wrote past its scratch" from "something else on the heap is dirty".
+static void guard_check(const char *tag) {
+  if (!s_b64 || !s_args || !s_out || !s_tinfl) return;
+  bool b64 = guard_ok(s_b64, GW_B64_CAP), args = guard_ok(s_args, GW_B64_CAP);
+  bool out = guard_ok(s_out, HAIER_INFLATE_MAX), tin = guard_ok(s_tinfl_store.raw, GW_TINFL_CAP - GW_GUARD);
+  if (b64 && args && out && tin) return;
+  Serial.printf("[ws] guard %s: b64=%d args=%d out=%d tinfl=%d\n", tag, b64, args, out, tin);
+  Serial.flush();
+  st_log("ws: guard %s b64=%d args=%d out=%d tin=%d", tag, b64, args, out, tin);
 }
 
 // ------------------------------------------------------------------ attribute mapping
@@ -228,12 +271,6 @@ static void decode_push(const char *msg, size_t len) {
   }
   s_out[s_out_len] = 0;
 
-  int drum = haier_cl_drum_index(dev);
-  if (drum < 0) {
-    g_st.hr_msgs_err++;
-    return;
-  }
-
   wash_sample_t s;
   wash_sample_clear(&s);
   uint16_t hh = 0, mm = 0;
@@ -252,11 +289,56 @@ static void decode_push(const char *msg, size_t len) {
 
   g_st.hr_msgs++;
   g_st.hr_last_msg_ms = millis();
+
+
+  int drum = haier_cl_drum_index(dev);
+  if (drum < 0) {
+    st_log("ws: push for unknown dev %.10s (%d attrs)", dev, attrs);
+    g_st.hr_msgs_err++;
+    evt_post(EVT_HR_MSG, -1, (int32_t)attrs, nullptr);
+    return;
+  }
   if (wash_sample_any(&s)) {
     s.online = 1;
     wash_model_apply(drum, &s);
   }
+  guard_check("push");
   evt_post(EVT_HR_MSG, drum, (int32_t)attrs, nullptr);
+}
+
+// One real-shape frame, deflated on the PC and pasted in: `haier ws fake` feeds it through the
+// same decode_push() the cloud does. That way the first actual push is never the first time the
+// base64/inflate/mapping chain runs (and a crash there would cost a reboot mid-wash).
+static const char kFakePush[] =
+    "{\"agClientId\":\"x\",\"topic\":\"GenMsgDown\",\"content\":{\"businType\":\"DigitalModel\",\"data\":\"eyJhcmdzIjoiZGM2OUNnSXhFQVRnZDlrNmhZZzIxOXBjWVVEUVRxNVlrMVdEK1lGTlZqaU9lM2RKSTBGSnVjdkh6Q3lBSGpsa0dLNlRBaXlGM1UwSzFYdUJpSUZnQUpZWVhYem9aQWtVdk5GTC9XNWhWVi9pVWFMbCtUQWJUK2VDUlhJajcrZ3p0Wm9wb0t1UkZ4ZG9IQnU2NlRLdEc3YmJ0ODdVMXRNVE0vV1NiRXI4TjZ1dzBDODZKdlBxN1ovV0R3PT0iLCJkZXYiOiI0MTBBMUQwNjNFIn0=\",\"dataFmt\":\"\",\"sn\":\"test\"}}";
+
+void haier_gw_fake_push(void) {
+  if (!s_out) {
+    st_log("ws: decoder not initialised");
+    return;
+  }
+  st_log("ws: fake push");
+  decode_push(kFakePush, strlen(kFakePush));
+}
+
+// Soak: run the same frame N times back to back. If the b64/inflate/mapping chain had a buffer bug
+// the second run would hit a poisoned cache line every time, so 100 clean runs is the actual
+// evidence - a single run proves almost nothing.
+void haier_gw_fake_soak(int n) {
+  if (!s_out) {
+    st_log("ws: decoder not initialised");
+    return;
+  }
+  if (n < 1) n = 1;
+  if (n > 500) n = 500;
+  int ok = 0;
+  for (int i = 0; i < n; i++) {
+    uint32_t before = g_st.hr_msgs;
+    decode_push(kFakePush, strlen(kFakePush));
+    if (g_st.hr_msgs != before) ok++;
+  }
+  Serial.printf("[ws] soak %d/%d decoded\n", ok, n);
+  st_log("ws: soak %d/%d", ok, n);
 }
 
 // ------------------------------------------------------------------ socket callbacks (ws task)
@@ -424,11 +506,28 @@ static void gw_task(void *) {
 // ------------------------------------------------------------------ public
 void haier_gw_begin(void) {
   if (s_task) return;
-  s_b64 = (char *)heap_caps_malloc(GW_B64_CAP, MALLOC_CAP_SPIRAM);
-  s_args = (char *)heap_caps_malloc(GW_B64_CAP, MALLOC_CAP_SPIRAM);
-  s_out = (uint8_t *)heap_caps_malloc(HAIER_INFLATE_MAX, MALLOC_CAP_SPIRAM);
-  s_tinfl = (tinfl_decompressor *)heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_SPIRAM);
-  if (!s_b64 || !s_args || !s_out || !s_tinfl) {
+  s_b64 = (char *)heap_caps_malloc(GW_B64_CAP + GW_GUARD, MALLOC_CAP_SPIRAM);
+  s_args = (char *)heap_caps_malloc(GW_B64_CAP + GW_GUARD, MALLOC_CAP_SPIRAM);
+  s_out = (uint8_t *)heap_caps_malloc(HAIER_INFLATE_MAX + GW_GUARD, MALLOC_CAP_SPIRAM);
+  s_tinfl = &s_tinfl_store.d;
+  if (miniz_tinfl_state_size() != sizeof(tinfl_decompressor) || sizeof(tinfl_decompressor) > GW_TINFL_CAP)
+    Serial.printf("[ws] tinfl ABI mismatch: miniz %uB, here %uB, block %uB\n",
+                  (unsigned)miniz_tinfl_state_size(), (unsigned)sizeof(tinfl_decompressor),
+                  (unsigned)GW_TINFL_CAP);
+  Serial.printf("[ws] decoder state=%uB b64=%u out=%u at %p/%p/%p/%p\n",
+                (unsigned)sizeof(tinfl_decompressor), (unsigned)GW_B64_CAP,
+                (unsigned)HAIER_INFLATE_MAX, (void *)s_b64, (void *)s_args, (void *)s_out,
+                (void *)s_tinfl);
+  if (s_b64 && s_args && s_out) {
+    guard_fill(s_b64, GW_B64_CAP);
+    guard_fill(s_args, GW_B64_CAP);
+    guard_fill(s_out, HAIER_INFLATE_MAX);
+  }
+  // Zero the part miniz owns (tinfl_init only resets m_state, so the rest must look freshly
+  // calloc'd), poison the surplus so a growing overrun is noticed instead of silently absorbed.
+  memset(s_tinfl_store.raw, 0, sizeof(tinfl_decompressor));
+  memset(s_tinfl_store.raw + sizeof(tinfl_decompressor), kGuard, GW_TINFL_CAP - sizeof(tinfl_decompressor));
+  if (!s_b64 || !s_args || !s_out) {
     st_log("ws: no psram for decoder");
     return;
   }

@@ -39,6 +39,39 @@ def read_for(s, seconds):
     return "".join(out)
 
 
+def drain_boot(s, first):
+    """Opening the USB-CDC port reboots the board, so the first command would land in the ROM
+    banner and be dropped. If a boot banner shows up, keep reading until the console goes quiet."""
+    text = first
+    if "[boot]" not in text:
+        return text
+    silent = 0.0
+    while silent < 1.2:                     # ~8 s ceiling, normally exits after ~2 s
+        chunk = s.read(4096)
+        if chunk:
+            text += chunk.decode("utf-8", "replace")
+            silent = 0.0
+        else:
+            silent += 0.2
+    return text
+
+
+def sync_prompt(s, budget=8.0):
+    """Wait until the CLI prompt answers. Opening the port can trigger a reset at any moment, so a
+    command written blindly sometimes lands in the ROM banner and disappears."""
+    end = time.time() + budget
+    seen = ""
+    while time.time() < end:
+        s.write(b"\r\n")
+        chunk = s.read(4096)
+        if chunk:
+            seen += chunk.decode("utf-8", "replace")
+            if "mi>" in seen[-200:]:
+                return True, seen
+        time.sleep(0.3)
+    return False, seen
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("commands", nargs="*", help="CLI commands to send, one line each")
@@ -57,7 +90,12 @@ def main():
         time.sleep(0.15)
         s.dtr = False
         time.sleep(0.3)
-    sys.stdout.write(read_for(s, 1.0 if args.boot else 0.4))
+    sys.stdout.write(drain_boot(s, read_for(s, 1.0 if args.boot else 0.4)))
+    if args.commands:
+        ok, seen = sync_prompt(s)
+        sys.stdout.write(seen)
+        if not ok:
+            sys.stderr.write("\n[console] no prompt after %.1fs; sending anyway\n" % 8.0)
 
     for cmd in args.commands:
         s.write((cmd + "\r\n").encode())

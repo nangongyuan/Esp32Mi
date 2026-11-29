@@ -95,12 +95,49 @@ static const char *pr_word(uint8_t s) {
 
 static const char *boot_word() { return g_st.reset_reason ? g_st.reset_reason : "?"; }
 
-// Escapes only what can appear in our own strings (names are user-set).
+// Escapes into a JSON string that is *pure ASCII*: quotes and backslashes get a slash, everything
+// above 0x7F becomes \uXXXX.
+//
+// Two reasons. JSON must be UTF-8, and drum names arrive from the console or an HTTP POST, i.e. in
+// whatever encoding the client used (a GBK terminal writes GBK bytes, which are invalid UTF-8 and
+// make `JSON.parse` throw). Decoding UTF-8 here and escaping the code points keeps the response
+// valid no matter what was stored; a byte that is not valid UTF-8 becomes '?' instead of silently
+// corrupting the rest of the document.
 static void put_esc(char *o, size_t cap, const char *s) {
   size_t x = 0;
-  for (; s && *s && x + 2 < cap; s++) {
-    if (*s == '"' || *s == '\\') o[x++] = '\\';
-    o[x++] = *s;
+  const uint8_t *p = (const uint8_t *)s;
+  while (p && *p && x + 7 < cap) {
+    uint8_t c = *p;
+    if (c == '"' || c == '\\') {
+      o[x++] = '\\';
+      o[x++] = (char)c;
+      p++;
+    } else if (c < 0x80) {
+      o[x++] = (char)c;
+      p++;
+    } else {
+      uint32_t cp = 0;
+      int more = 0;
+      if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; more = 1; }
+      else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; more = 2; }
+      else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; more = 3; }
+      else { o[x++] = '?'; p++; continue; }
+      const uint8_t *q = p + 1;
+      bool ok = true;
+      for (int i = 0; i < more; i++, q++) {
+        if ((*q & 0xC0) != 0x80) { ok = false; break; }
+        cp = (cp << 6) | (*q & 0x3F);
+      }
+      if (!ok) { o[x++] = '?'; p++; continue; }
+      if (cp < 0x10000) {
+        x += (size_t)snprintf(o + x, cap - x, "\\u%04x", (unsigned)cp);
+      } else {
+        cp -= 0x10000;  // astral: surrogate pair
+        x += (size_t)snprintf(o + x, cap - x, "\\u%04x\\u%04x",
+                              (unsigned)(0xD800 + (cp >> 10)), (unsigned)(0xDC00 + (cp & 0x3FF)));
+      }
+      p = q;
+    }
   }
   o[x] = 0;
 }
@@ -129,11 +166,13 @@ static size_t build_status(char *o, size_t cap) {
   for (int i = 0; i < drums; i++) {
     const wash_drum_t *d = &g_st.wash[i];
     char nm[64];
+    char wd[48];
     put_esc(nm, sizeof nm, haier_cl_drum_name(i));
+    put_esc(wd, sizeof wd, wash_word(d->state));
     n += snprintf(o + n, cap - n,
                   "%s{\"n\":%d,\"name\":\"%s\",\"state\":%u,\"word\":\"%s\",\"remain\":%u,"
                   "\"phase\":%u,\"door\":%d,\"lock\":%d,\"online\":%d}",
-                  i ? "," : "", i + 1, nm, (unsigned)d->state, wash_word(d->state),
+                  i ? "," : "", i + 1, nm, (unsigned)d->state, wd,
                   d->remain_min == WASH_U16_NA ? 0 : (unsigned)d->remain_min,
                   d->phase == WASH_U8_NA ? 0 : (unsigned)d->phase,
                   d->door == WASH_U8_NA ? -1 : (int)d->door, d->lock == WASH_U8_NA ? -1 : (int)d->lock,
@@ -141,10 +180,11 @@ static size_t build_status(char *o, size_t cap) {
   }
   n += snprintf(o + n, cap - n, "],\"pr\":[");
   for (int i = 0; i < g_st.pr_slots && i < PRESENCE_MAX; i++) {
-    char nm[32];
+    char nm[32], st[24];
     put_esc(nm, sizeof nm, g_st.pr_name[i]);
+    put_esc(st, sizeof st, pr_word(g_st.pr_state[i]));
     n += snprintf(o + n, cap - n, "%s{\"name\":\"%s\",\"state\":\"%s\",\"online\":%d}",
-                  i ? "," : "", nm, pr_word(g_st.pr_state[i]), (g_st.pr_online >> i) & 1);
+                  i ? "," : "", nm, st, (g_st.pr_online >> i) & 1);
   }
   n += snprintf(o + n, cap - n, "]}");
   if (n >= cap) n = cap - 1;

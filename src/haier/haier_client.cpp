@@ -566,13 +566,17 @@ static void poll_one(int i) {
   wash_sample_clear(&s);
   long run = attr_num(inner, "runningMode", HR_MISS);
   long cyc = attr_num(inner, "laundryCycleStatus", HR_MISS);
-  if (run == HR_MISS || cyc == HR_MISS) {
+  // The model endpoint is not stable: the same device sometimes answers with a *subset* of its
+  // attributes (M3 measured 36 vs 240 on the same drum minutes apart). runningMode and
+  // laundryCycleStatus are what the state is derived from, so a document missing either is worth
+  // refetching rather than applying - applying it would leave the drum at "unknown" for minutes.
+  for (int attempt = 0; attempt < 2 && (run == HR_MISS || cyc == HR_MISS); attempt++) {
     heap_caps_free(inner);
-    inner = fetch_model(s_drum_id[i], &mlen);  // one retry, then take what we have
+    inner = fetch_model(s_drum_id[i], &mlen);
     if (!inner) return;
+    run = attr_num(inner, "runningMode", HR_MISS);
+    cyc = attr_num(inner, "laundryCycleStatus", HR_MISS);
   }
-  run = attr_num(inner, "runningMode", HR_MISS);
-  cyc = attr_num(inner, "laundryCycleStatus", HR_MISS);
   long hh = attr_num(inner, "remainingTimeHH", HR_MISS);
   long mm = attr_num(inner, "remainingTimeMM", HR_MISS);
   long phase = attr_num(inner, "cyclePhase", HR_MISS);
@@ -590,9 +594,9 @@ static void poll_one(int i) {
   if (hh != HR_MISS || mm != HR_MISS)
     s.remain_min = (uint16_t)((hh == HR_MISS ? 0 : hh) * 60 + (mm == HR_MISS ? 0 : mm));
   if (alarm != HR_MISS) s.alarm = (uint16_t)alarm;
-  if (!wash_sample_any(&s)) {
+  if (!wash_sample_any(&s) || run == HR_MISS || cyc == HR_MISS) {
     if (s_poll_fail[i] < 3) s_poll_fail[i]++;
-    if (s_poll_fail[i] >= 2) wash_model_set_online(i, false);
+    if (s_poll_fail[i] >= 3) wash_model_set_online(i, false);
     return;
   }
   s.online = 1;
@@ -723,9 +727,49 @@ const char *haier_cl_drum_name(int i) {
 const char *haier_cl_wash_id(void) { return s_drums > 0 ? s_drum_id[0] : ""; }
 const char *haier_cl_wash_name(void) { return s_drums > 0 ? s_drum_name[0] : ""; }
 
+// Drum names go into the web page (JSON, which must be UTF-8) and into 米家, so they have to be
+// valid UTF-8. The console sends whatever the terminal uses - a GBK terminal otherwise stores bytes
+// that no JSON parser accepts - hence the validation here rather than at every caller.
+static bool utf8_ok(const char *s) {
+  const uint8_t *p = (const uint8_t *)s;
+  while (*p) {
+    uint8_t c = *p;
+    if (c < 0x80) {
+      p++;
+      continue;
+    }
+    int more = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+    if (more < 0) return false;  // continuation byte or 5/6-byte form: not UTF-8
+    p++;
+    for (int i = 0; i < more; i++, p++)
+      if ((*p & 0xC0) != 0x80) return false;
+  }
+  return true;
+}
+
+// Copy at most cap-1 bytes without splitting a multi-byte sequence, so a truncated name is still
+// valid UTF-8 (a half character in NVS would poison every later JSON response).
+static void utf8_copy(char *dst, size_t cap, const char *src) {
+  size_t n = 0;
+  const uint8_t *p = (const uint8_t *)src;
+  while (*p) {
+    uint8_t c = *p;
+    size_t len = (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 1;
+    if (n + len > cap - 1) break;
+    memcpy(dst + n, p, len);
+    n += len;
+    p += len;
+  }
+  dst[n] = 0;
+}
+
 bool haier_cl_rename(int idx, const char *name) {
   if (idx < 1 || idx > s_drums || !name || !name[0]) return false;
-  snprintf(s_drum_name[idx - 1], sizeof s_drum_name[idx - 1], "%s", name);
+  if (!utf8_ok(name)) {
+    st_log("hr: drum name rejected (not utf-8)");
+    return false;
+  }
+  utf8_copy(s_drum_name[idx - 1], sizeof s_drum_name[idx - 1], name);
   drums_save();
   return true;
 }

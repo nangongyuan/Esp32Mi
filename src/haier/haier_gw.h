@@ -34,6 +34,14 @@ void haier_gw_kick(void);
 // Force a REST snapshot now (the same poll the idle timer would do later).
 void haier_gw_request_snapshot(void);
 
+// Feed a canned GenMsgDown through the real decoder (CLI `haier ws fake`). Validates b64/inflate/
+// attribute mapping without waiting for the cloud to push something.
+void haier_gw_fake_push(void);
+
+// Decode the canned frame n times in a row (CLI `haier ws soak <n>`), which is how the decode chain
+// is actually validated: one run can pass by luck, a hundred cannot.
+void haier_gw_fake_soak(int n);
+
 #ifdef __cplusplus
 }
 #endif
