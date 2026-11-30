@@ -1,6 +1,10 @@
-// GPIO48 is a single colour, so the only two things it can say are "how bright" and "in what
-// rhythm". Those turn out to be enough: the board is usually stuck to the back of a phone or
-// lying face down, and the LED is then the only output still visible.
+// The status light: the half of the UI nobody has to look up for.
+//
+// GPIO48 on this board is NOT a plain LED - it is a WS2812, one addressable pixel on an 800 kHz
+// one-wire bus. LEDC PWM cannot drive it: the pixel decodes the edges it sees as a colour and
+// latches it, which is how a board ends up with a permanently white light that ignores every
+// level the pin is set to. rgbLedWrite() (core 3.3.0) emits a real frame on RMT, so "off" is
+// really off and the colour can carry meaning.
 //
 // The pattern is derived from lcd_mode() rather than from g_st directly, so the light and the
 // panel can never disagree (docs/ui-design.md 第七节).
@@ -8,20 +12,27 @@
 
 #include <Arduino.h>
 
-#include "driver/ledc.h"
+#include "esp32-hal-rgb-led.h"  // rgbLedWrite(): RMT-generated WS2812 frame
 
 #include "../config.h"
 #include "lcd.h"
 
-#define LED_CH LEDC_CHANNEL_1
-#define LED_TIMER LEDC_TIMER_1
+// A pixel at full white is ~20 mA, which is more than this board should spend on a status light
+// when the whole point of the idle ladder is to stop drawing power. 120 of 255 is still obvious
+// from across the room.
+#define LED_MAX 120
 
 static uint32_t s_next;
+static int s_force = -1;  // -1 = run the pattern; 0..255 = a fixed white level (pin identification)
+static uint8_t s_r = 0xFF, s_g = 0xFF, s_b = 0xFF;
 
-static void duty(uint8_t level) {
-  if (!PIN_LED_ACTIVE_HIGH) level = (uint8_t)(255 - level);
-  ledc_set_duty(LEDC_LOW_SPEED_MODE, LED_CH, level);
-  ledc_update_duty(LEDC_LOW_SPEED_MODE, LED_CH);
+// One frame per change only: repeating the same 24 RMT symbols at 25 Hz buys nothing.
+static void show(uint8_t r, uint8_t g, uint8_t b) {
+  if (r == s_r && g == s_g && b == s_b) return;
+  s_r = r;
+  s_g = g;
+  s_b = b;
+  rgbLedWrite(PIN_LED, r, g, b);
 }
 
 // Triangle wave, so the "breathing" is smooth without a sine table.
@@ -37,47 +48,83 @@ static uint8_t blinks(uint32_t t, uint32_t period, int n) {
   uint32_t p = t % period;
   for (int i = 0; i < n; i++) {
     uint32_t s = (uint32_t)i * 240;
-    if (p >= s && p < s + 120) return 255;
+    if (p >= s && p < s + 120) return LED_MAX;
   }
   return 0;
 }
 
 void led_begin(void) {
-  ledc_timer_config_t t = {};
-  t.speed_mode = LEDC_LOW_SPEED_MODE;
-  t.duty_resolution = LEDC_TIMER_8_BIT;
-  t.timer_num = LED_TIMER;
-  t.freq_hz = 5000;  // well above anything visible, well below the LED's own bandwidth
-  t.clk_cfg = LEDC_AUTO_CLK;
-  ledc_timer_config(&t);
+  // The pixel keeps whatever it latched across a reset (only a power cut clears it), so the first
+  // frame of every boot is black rather than "whatever the last life left on the glass".
+  s_r = s_g = s_b = 0xFF;
+  show(0, 0, 0);
+}
 
-  ledc_channel_config_t ch = {};
-  ch.gpio_num = PIN_LED;
-  ch.speed_mode = LEDC_LOW_SPEED_MODE;
-  ch.channel = LED_CH;
-  ch.timer_sel = LED_TIMER;
-  ch.duty = 0;
-  ch.hpoint = 0;
-  ledc_channel_config(&ch);
-  duty(0);
+void led_force(int level) { s_force = level < 0 ? -1 : (level > 255 ? 255 : level); }
+int led_forced(void) { return s_force; }
+
+// GPIO3 is the charger's indicator. On most of these boards the IC drives it and the pin is left
+// alone here - but a light that survives a dark screen has to be ruled in or out, and the only
+// way is to sink/source the pin from software and look at the board.
+void led_chg(int state) {
+  if (state < 0) {
+    pinMode(PIN_CHG_LED, INPUT);  // back to the charger IC (power.cpp reads CHG_DET, not this)
+    return;
+  }
+  pinMode(PIN_CHG_LED, OUTPUT);
+  digitalWrite(PIN_CHG_LED, state ? HIGH : LOW);
 }
 
 void led_tick(void) {
   uint32_t now = millis();
   if (now < s_next) return;
-  s_next = now + 20;  // 50 Hz: fast enough for a 120 ms flash, cheap enough to ignore
+  s_next = now + 40;  // 25 Hz: invisible to the eye, and each frame is only 24 RMT symbols
 
-  uint8_t level;
-  if (lcd_dimmed()) level = breathe(now, 4000, 0, 8);
-  else {
-    switch (lcd_mode()) {
-      case LCD_MODE_NO_WIFI: level = blinks(now, 1500, 3); break;
-      case LCD_MODE_NO_CLOUD: level = blinks(now, 1500, 2); break;
-      case LCD_MODE_NO_HAIER: level = blinks(now, 1500, 1); break;
-      case LCD_MODE_WASHING: level = 255; break;                 // busy: steady, reads from 2 m
-      case LCD_MODE_READY: level = breathe(now, 2400, 16, 200); break;
-      default: level = blinks(now, 2000, 1); break;              // boot: one blink per 2 s
+  if (s_force >= 0) {
+    show((uint8_t)s_force, (uint8_t)s_force, (uint8_t)s_force);
+    return;
+  }
+
+  // The light follows the panel into the dark: while the screen is asleep the board is supposed
+  // to draw nothing at all, and a glowing pixel in a bedroom is exactly what that rule is about.
+  if (lcd_asleep()) {
+    show(0, 0, 0);
+    return;
+  }
+  if (lcd_dimmed()) {
+    uint8_t l = breathe(now, 4000, 0, 8);
+    show(l, l, l);
+    return;
+  }
+
+  switch (lcd_mode()) {
+    case LCD_MODE_NO_WIFI: {  // 3 red flashes: no network at all
+      uint8_t l = blinks(now, 1500, 3);
+      show(l, 0, 0);
+      break;
+    }
+    case LCD_MODE_NO_CLOUD: {  // 2 amber: Wi-Fi fine, 巴法云 gone
+      uint8_t l = blinks(now, 1500, 2);
+      show(l, l * 3 / 8, 0);
+      break;
+    }
+    case LCD_MODE_NO_HAIER: {  // 1 amber: the washer is not observable
+      uint8_t l = blinks(now, 1500, 1);
+      show(l, l * 3 / 8, 0);
+      break;
+    }
+    case LCD_MODE_WASHING:  // steady green: busy, readable from 2 m
+      show(0, LED_MAX, 0);
+      break;
+    case LCD_MODE_READY: {  // cyan breathing: alive
+      uint8_t l = breathe(now, 2400, 16, LED_MAX);
+      show(0, l, l);
+      break;
+    }
+    default: {  // boot: one white blink per 2 s
+      uint8_t l = blinks(now, 2000, 1);
+      show(l, l, l);
+      break;
     }
   }
-  duty(level);
 }

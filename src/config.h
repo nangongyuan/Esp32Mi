@@ -42,11 +42,10 @@
 
 // ---------------------------------------------------------------- buttons / power
 #define PIN_BOOT 0     // tap: next LCD page; hold >=3 s: USB download mode
-#define PIN_LED 48     // mono status LED
+#define PIN_LED 48     // status pixel: WS2812 on GPIO48, driven by RMT (ui/led.cpp), not by LEDC
 #define PIN_VBAT 1     // battery divider (ADC1_CH0)
 #define PIN_CHG_DET 41 // charging detect
 #define PIN_CHG_LED 3  // charge indicator
-#define PIN_LED_ACTIVE_HIGH 1
 #define CHG_ACTIVE_HIGH 1
 #define VBAT_DIV 2
 
@@ -55,8 +54,14 @@
 // board never sits on a debug page while something more important happens.
 #define UI_REFRESH_MS 300         // HOME cadence; other pages use multiples of it
 #define UI_PAGE_TIMEOUT_MS 45000  // manual page -> HOME
-#define UI_DIM_MS 120000          // idle -> backlight down
-#define UI_DIM_BL 8
+
+// --- backlight ladder: bright -> dim -> off. The panel is the biggest static load on a battery
+// whose capacity the vendor does not publish, and this box sits next to the machine, so it goes
+// dark 10 s after the last press instead of glowing at the wall all night. BOOT (a tap or a
+// hold), a link alert and plugging in the charger all light it again.
+#define UI_DIM_MS 6000            // idle -> dim: the warning that it is about to go dark
+#define UI_DIM_BL 8               // percent, the dim step (still readable from 50 cm)
+#define UI_SCREEN_OFF_MS 10000    // idle -> backlight fully off
 #define UI_ALERT_MS 6000
 #define UI_ALERT_GRACE_MS 20000
 #define UI_LOG_LINES 24

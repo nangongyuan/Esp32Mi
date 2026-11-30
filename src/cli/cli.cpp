@@ -29,6 +29,7 @@
 #include "../presence/nvs_bond_store.h"
 #include "../presence/presence_sm.h"
 #include "../secrets.h"
+#include "../ui/led.h"
 #include "../ui/lcd.h"
 #include "cli.h"
 
@@ -196,7 +197,8 @@ static void cmd_help(void) {
   out("log [n]           last n log-ring lines");
   out("evt               event queue depth and drops");
   out("rot [0-3]         panel orientation, saved in nvs");
-  out("page [0-3]        jump to a panel page");
+  out("page [0-3]        jump to a panel page (+ screen on/dim/off)");
+  out("led [off|on|pwm n|auto|chg n]  force the status led / charger led (identify)");
   out("bonds             bonds, member slots, live links");
   out("slots             presence member slots");
   out("pair [secs]       open the pairing window (default 120 s)");
@@ -307,7 +309,18 @@ static void handle(char *line) {
       int want = atoi(argv[1]) & 3;
       for (int i = 0; i < 4 && lcd_page() != want; i++) lcd_next_page();
     }
-    out("page=%d", lcd_page());
+    out("page=%d screen=%s", lcd_page(), lcd_asleep() ? "off" : lcd_dimmed() ? "dim" : "on");
+  } else if (!strcmp(c, "led")) {
+    // Identification aid: the white light that survives a dark screen is either the GPIO48 status
+    // LED (wrong polarity in config.h would leave it full on) or the charger IC's own indicator on
+    // GPIO3, which no pin of ours can switch off. `led off` separates the two cases in one look.
+    const char *a = argc > 1 ? argv[1] : "";
+    if (!strcmp(a, "off")) led_force(0);
+    else if (!strcmp(a, "on")) led_force(255);
+    else if (!strcmp(a, "auto")) led_force(-1);
+    else if (!strcmp(a, "pwm") && argc > 2) led_force(atoi(argv[2]) & 0xFF);
+    else if (!strcmp(a, "chg")) led_chg(argc > 2 ? (atoi(argv[2]) ? 1 : 0) : -1);
+    out("led mode=%s pin=%d(WS2812/RMT) force=%d", a[0] ? a : "pattern", PIN_LED, led_forced());
   } else if (!strcmp(c, "slots")) {
     cmd_slots();
   } else if (!strcmp(c, "bonds")) {

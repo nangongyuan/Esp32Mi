@@ -20,7 +20,8 @@ int lcd_page(void);
 
 void lcd_activity(void);
 void lcd_hold(uint16_t held_ms);  // BOOT held: progress bar; 0 = released
-bool lcd_dimmed(void);
+bool lcd_dimmed(void);            // backlight below full (dim or asleep)
+bool lcd_asleep(void);            // backlight off and the panel in SLPIN: no power at all
 
 // Panel orientation: 0..3, persisted in NVS. Only needed to answer "which way is this glass
 // mounted"; the firmware ships with the value measured on the reference unit.

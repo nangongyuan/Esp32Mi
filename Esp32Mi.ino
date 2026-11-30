@@ -261,12 +261,14 @@ static void on_event(const evt_t *e) {
 // to be drawn while it happens (lcd_hold paints a bar with a mark at each threshold).
 static void boot_button_tick(void) {
   static bool was_high = true;
+  static bool was_asleep;  // a tap that only wakes the panel must not also flip the page
   static uint32_t down_ms;
   bool high = digitalRead(PIN_BOOT);
   uint32_t now = millis();
 
   if (!high && was_high) {
     down_ms = now;
+    was_asleep = lcd_asleep();
     lcd_activity();
   }
   if (!high) {
@@ -280,7 +282,7 @@ static void boot_button_tick(void) {
     lcd_hold(0);
     lcd_activity();
     if (held < 1000) {
-      lcd_next_page();
+      if (!was_asleep) lcd_next_page();  // the first tap after sleep is just "give me light"
     } else if (held < 3000) {
       evt_post(EVT_CMD, 1 /*cmd_pair_window*/, (int32_t)PRESENCE_PAIR_WINDOW_MS, nullptr);
       app_log("boot: pairing window requested");

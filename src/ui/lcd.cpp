@@ -81,7 +81,12 @@ static uint32_t s_last_draw;
 static uint32_t s_last_activity;  // page timeout and dimming both hang off this
 static uint32_t s_alert_until;    // millis; while in the future an alert overlay owns the screen
 static int s_alert_kind;
+
+// Backlight ladder, lowest first. `s_dim` is true for both of the lower steps (the LED breathes
+// on it), `s_off` only for the floor where the panel is asleep as well as dark.
+enum { BL_OFF, BL_DIM, BL_BRIGHT };
 static bool s_dim;
+static bool s_off;
 static bool s_hold_on;
 static uint32_t s_hold_draw;
 static bool s_pulse;  // 500 ms square wave: proof of life for the running washer
@@ -344,15 +349,33 @@ static void panel_init(void) {
 }
 
 static void backlight(int percent) {
-  // The backlight input is inverted: a low duty means bright. Level 1 is the dimmest that still
-  // shows something, so "0%" here means 1% duty, not off.
-  if (percent < 1) percent = 1;
+  // The backlight input is inverted: a low duty means bright. 1..100 is a visible level; 0 is a
+  // real off (full duty on the inverted line), which is what the idle floor uses.
+  if (percent < 0) percent = 0;
   if (percent > 100) percent = 100;
   uint32_t duty_max = (1u << 10) - 1;
   uint32_t duty = duty_max * (uint32_t)(100 - percent) / 100;
   if (LCD_BL_INVERT) ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
   else ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty_max - duty);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+}
+
+// Idle floor is "not drawing power", so the backlight alone is not enough: a panel that keeps
+// scanning GRAM still burns a few mA in the source/gate drivers and the charge pump. SLPIN gates
+// all of that. GRAM survives sleep, but waking repaints the whole frame anyway - 50 ms for one
+// frame is not worth trusting a controller detail.
+static void panel_sleep(void) {
+  if (!s_io) return;
+  cmd(0x28, NULL, 0);  // DISPOFF: stop driving the glass
+  delay(20);           // let the frame in flight finish
+  cmd(0x10, NULL, 0);  // SLPIN: oscillator, booster and gate driver off
+}
+
+static void panel_wake(void) {
+  if (!s_io) return;
+  cmd(0x11, NULL, 0);  // SLPOUT
+  delay(120);          // ST7789 requirement before DISPON
+  cmd(0x29, NULL, 0);  // DISPON
 }
 
 // A dirty rectangle instead of the whole frame: the hold bar and the pulse only need a few
@@ -969,16 +992,30 @@ void lcd_splash(const char *line1, const char *line2) {
   s_last_draw = millis();
 }
 
+// Any wake path goes through here: the panel may be asleep (SLPIN), so it has to be brought back
+// before the backlight, and the frame is repainted from the buffer rather than trusted to GRAM.
+static void screen_wake(void) {
+  if (!s_dim && !s_off) return;
+  if (s_off) {
+    panel_wake();
+    st_log("ui: screen on (SLPOUT)");
+  }
+  s_off = false;
+  s_dim = false;
+  backlight(LCD_BL_LEVEL);
+  s_last_draw = 0;  // force a full repaint on the next tick
+}
+
 void lcd_activity(void) {
   s_last_activity = millis();
-  if (s_dim) {
-    s_dim = false;
-    backlight(LCD_BL_LEVEL);
+  if (s_dim || s_off) {
+    screen_wake();
     draw_current();
   }
 }
 
-bool lcd_dimmed(void) { return s_dim; }
+bool lcd_dimmed(void) { return s_dim || s_off; }
+bool lcd_asleep(void) { return s_off; }
 
 int lcd_mode(void) {
   switch (home_state()) {
@@ -1020,10 +1057,11 @@ void lcd_tick(void) {
   uint32_t now = millis();
 
   // --- alerts: only on a real edge, and never during the first seconds of a boot (a board that
-  // has not joined the wifi yet is not in a failure state, it is just starting).
+  // has not joined the wifi yet is not in a failure state, it is just starting). A link that
+  // drops while the screen is asleep still lights it: that is the one thing worth waking for.
   static bool wifi_prev = true, bf_prev = true;
   static uint8_t tok_prev = 2;
-  if (g_st.uptime_s * 1000 > UI_ALERT_GRACE_MS && !s_dim) {
+  if (g_st.uptime_s * 1000 > UI_ALERT_GRACE_MS && !s_hold_on) {
     if (wifi_prev && !g_st.wifi_up) {
       s_alert_kind = AL_WIFI;
       s_alert_until = now + UI_ALERT_MS;
@@ -1053,21 +1091,38 @@ void lcd_tick(void) {
     s_last_draw = 0;  // repaint the page underneath immediately
   }
 
-  // --- dimming: the panel is one of the biggest static loads on a battery whose capacity the
-  // vendor does not even publish, so it sleeps. Charging = someone is using it.
-  bool want_dim = !s_hold_on && !s_alert_until && !g_st.charging &&
-                  home_state() != HS_WASHING && (now - s_last_activity) > (uint32_t)UI_DIM_MS;
-  if (want_dim && !s_dim) {
-    s_dim = true;
-    backlight(UI_DIM_BL);
-    return;
+  // --- idle ladder: bright -> dim -> off (backlight 0 *and* the panel in SLPOUT=off/sleep).
+  // The screen is the biggest load this board carries, and it is a status box: nobody is looking
+  // at it 10 s after the last press, so it stops drawing power instead of glowing at the wall.
+  // Nothing "uses" this panel - there is no touch - so washing, charging and a running BLE link
+  // all leave it alone; only a BOOT press or a link alert brings it back. A charger being
+  // plugged in counts as a press (see the chg_prev edge above), which is when you want to look.
+  const bool idle_ok = !s_hold_on && !s_alert_until;
+  const uint32_t idle = now - s_last_activity;
+  const int want = !idle_ok ? BL_BRIGHT
+                   : idle > (uint32_t)UI_SCREEN_OFF_MS ? BL_OFF
+                   : idle > (uint32_t)UI_DIM_MS       ? BL_DIM
+                                                      : BL_BRIGHT;
+  const int have = s_off ? BL_OFF : s_dim ? BL_DIM : BL_BRIGHT;
+  if (want != have) {
+    if (want == BL_DIM) {
+      s_off = false;
+      s_dim = true;
+      backlight(UI_DIM_BL);
+      return;
+    }
+    if (want == BL_OFF) {
+      // Dark first, then sleep: the DISPOFF/SLPIN sequence must never be visible as a flash.
+      s_dim = true;
+      s_off = true;
+      backlight(0);
+      panel_sleep();
+      st_log("ui: screen off (bl 0, SLPIN) after %lus idle", (unsigned long)(idle / 1000));
+      return;
+    }
+    screen_wake();  // want == BL_BRIGHT: SLPOUT + light + repaint
   }
-  if (!want_dim && s_dim) {
-    s_dim = false;
-    backlight(LCD_BL_LEVEL);
-    s_last_draw = 0;
-  }
-  if (s_dim) return;
+  if (want != BL_BRIGHT) return;
 
   // --- manual pages fall back to HOME: the board must not sit on a debug page while the thing
   // the operator actually needs to see is happening on the home card.
@@ -1091,10 +1146,7 @@ void lcd_next_page(void) {
   if (s_alert_until) s_alert_until = 0;  // the first press dismisses the alert, it does not page
   else s_page = (s_page + 1) % 4;
   s_last_draw = 0;
-  if (s_dim) {
-    s_dim = false;
-    backlight(LCD_BL_LEVEL);
-  }
+  screen_wake();  // a press from the sleep floor has to bring the panel back first
   draw_current();
 }
 
@@ -1113,6 +1165,7 @@ void lcd_set_rotation(int r) {
   if (s_fb) {
     s_hold_on = false;
     s_last_draw = 0;
+    screen_wake();  // a rotated frame is useless if the panel is still in SLPIN
     draw_current();
   }
   Preferences prefs;
