@@ -557,22 +557,17 @@ bool mijia_gap_event(struct ble_gap_event *event) {
     if (event->connect.status == 0) {
       uint16_t h = event->connect.conn_handle;
       mj_logf("gap conn h=%u", (unsigned)h);
-      /* ★绑定窗口内的连接只能是米家 App（窗口期空口是 MiBeacon，HOGP 手机
-       *   根本不会连）。这里就认领会话并把通道标成可用，让 device info 尽早
-       *   排进 poll —— 不要等 App 先写，实测它是「先等 device info、拿到才
-       *   决定走哪条认证分支」，等它就死锁到 990ms 窗口过期（=102）。 */
-      if (mj_window_open() && !s_app_connected) {
-        s_conn = h;
-        s_app_connected = true;
-        ble_presence_link_hold(h);
-        s_auth.chan_ready = 1;
-        if (s_auth.state == MIOT_AUTH_ST_IDLE) {
-          s_auth.state = MIOT_AUTH_ST_REG_PUBKEY;
-          s_auth.reg_resend_tries = 1;
-          s_auth.reg_resend_at_ms = 1;   // poll: now+150 起发 device info，多重发
-        }
-        mj_logf("session claimed on connect (bind window)");
-      }
+      /* ★这里**不再**"窗口内的连接就认领"。曾经这么写，理由看起来也很硬：
+       *   窗口期空口是 MiBeacon，HOGP 手机根本不会连。事实是已配对的手机
+       *   （presence 那几台）会**周期性地自己回连**，跟空口播什么无关。
+       *   一旦把它当成米家 App 认领，s_app_connected 立刻为真，tick 的空口调度
+       *   就把广播交还 HOGP —— 米家帧再也没上过空口，手机上"附近设备"永远是空的。
+       *   现场（2026-11-30 21:30）：`gap conn h=1` → `sub attr=24`(HID) → `enc chg`
+       *   → 设备对着这台手机连发 4 次 device info。
+       *   认领只认"真的碰了 0xFE95"的动作：写特征值(见 mj_gatt_access) 或
+       *   订阅本模块的特征值(见下面的 SUBSCRIBE 分支)。 */
+      if (mj_window_open())
+        mj_logf("conn during bind window (not claimed yet, waiting for 0xFE95)");
     } else {
       mj_logf("gap conn FAIL st=%d", (int)event->connect.status);
     }
@@ -592,7 +587,11 @@ bool mijia_gap_event(struct ble_gap_event *event) {
             (int)event->subscribe.prev_notify, (int)event->subscribe.cur_notify,
             (int)event->subscribe.prev_indicate, (int)event->subscribe.cur_indicate,
             (unsigned)event->subscribe.reason);
-    if (ready) {
+    /* ★只有订阅**本模块的**特征值才算认领。presence 那几台手机连上来是为了 HID，
+     *   订阅的是报告句柄（现场日志里的 attr=24），以前一并认领 → 会话被它们占住。
+     *   米家 App 的订阅对象是 0x0019（日志里 `attr=35(19)`），两者一眼可分。 */
+    int ours = (a == s_h10 || a == s_h19 || a == s_h1a || a == s_h1b);
+    if (ready && ours) {
       if (!s_app_connected) {
         s_conn = event->subscribe.conn_handle;
         s_app_connected = true;
@@ -636,8 +635,18 @@ bool mijia_gap_event(struct ble_gap_event *event) {
     if (s_app_connected || mj_window_open())
       mj_logf("gap disc h=%u rc=%d%s", (unsigned)event->disconnect.conn.conn_handle,
               (int)event->disconnect.reason, s_app_connected ? "" : " (unclaimed)");
-    if (s_app_connected && event->disconnect.conn.conn_handle == s_conn)
-      mj_session_drop();
+    /* ★句柄对不上也要清。App 反复连断时 s_conn 会被新连接覆盖（日志里
+     *   `disc h=2` 与 `conn h=3` 交错），迟到的断开事件带着旧句柄到达，
+     *   `== s_conn` 就永远不成立 —— 会话标志残留为真，tick 便一直走"App 在线"
+     *   分支把空口交还 HOGP，绑定窗口里再也装不上 hello 帧。
+     *   现场表现：米家删掉设备之后，怎么搜都搜不到。
+     *   判据改成"我们记的那条链路是否还活着"，而不是句柄相等。 */
+    if (s_app_connected) {
+      struct ble_gap_conn_desc d;
+      if (event->disconnect.conn.conn_handle == s_conn ||
+          s_conn == BLE_HS_CONN_HANDLE_NONE || ble_gap_conn_find(s_conn, &d) != 0)
+        mj_session_drop();
+    }
     return false;   // presence 还要 link_free / 统计 disc
   default:
     return false;
@@ -838,6 +847,21 @@ void mijia_tick(void) {
   if (!s_started) return;
   uint32_t now = mj_now();
 
+  /* 会话残影自愈（每秒一次）。任何路径漏清都会让 s_app_connected 卡在 true，
+   * 而它一旦为真，下面"空口调度"就只会把广播交还 HOGP，绑定窗口形同虚设。
+   * 与其信任可能带错句柄的断开事件，不如直接问协议栈这条链路还在不在。 */
+  if (s_app_connected) {
+    static uint32_t s_alive_ms;
+    if ((uint32_t)(now - s_alive_ms) >= 1000) {
+      s_alive_ms = now;
+      struct ble_gap_conn_desc d;
+      if (s_conn == BLE_HS_CONN_HANDLE_NONE || ble_gap_conn_find(s_conn, &d) != 0) {
+        mj_logf("session stale (h=%u gone) -> drop", (unsigned)s_conn);
+        mj_session_drop();
+      }
+    }
+  }
+
   // 绑定窗口到期
   if (s_bind_until_ms && (int32_t)(now - s_bind_until_ms) >= 0) {
     s_bind_until_ms = 0;
@@ -939,6 +963,9 @@ void mijia_cli_bind(uint32_t sec) {
 }
 
 void mijia_cli_unbind(void) {
+  /* ★先丢掉会话，再清身份。反过来的话 App 侧那条（可能已经死掉的）链路会继续
+   *   让 s_app_connected 保持为真，绑定窗口开出来也播不出 hello 帧。 */
+  mj_session_drop();
   nvs_handle_t h;
   if (nvs_open(MJ_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
     nvs_erase_key(h, "ident");
