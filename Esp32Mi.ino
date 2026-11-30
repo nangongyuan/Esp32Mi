@@ -25,6 +25,7 @@
 #include "src/cli/cli.h"
 #include "src/config.h"
 #include "src/evt/evt.h"
+#include "src/mijia/mijia.h"
 #include "src/haier/haier_client.h"
 #include "src/haier/haier_http.h"
 #include "src/haier/haier_cmd.h"
@@ -199,6 +200,8 @@ static void on_event(const evt_t *e) {
       uint8_t old = (uint8_t)((uint32_t)e->b >> 8), cur = (uint8_t)((uint32_t)e->b & 0xFF);
       app_log("pr: %s %s->%s", g_st.pr_name[slot], pr_word(old), pr_word(cur));
       pub_presence(slot, false);
+      // 米家假传感器镜像：HOME/AWAY 编码进广播值（判定源仍是 presence_sm）
+      mijia_set_member(slot, cur == PR_ST_HOME);
       break;
     }
     case EVT_HR_TOKEN:
@@ -330,6 +333,9 @@ void setup(void) {
   // what the memory budget was measured with. The call blocks for at most 2 s waiting for the
   // host to sync, so the LOG page and the console are up before it finishes.
   ble_presence_begin(PRESENCE_NAME);
+  // 米家假传感器挂在同一个 NimBLE host 上：GATT 服务要在 host sync 之后注册，
+  // ECDH 预生成约 390ms 放在 setup 里（放绑定路径会让 App 超时）。
+  mijia_begin();
 
   esp_task_wdt_config_t wdt = {.timeout_ms = 8000, .idle_core_mask = 0, .trigger_panic = true};
   esp_task_wdt_reconfigure(&wdt);
@@ -350,6 +356,7 @@ void loop(void) {
   bemfa_tick();
   haier_token_tick();
   ble_presence_tick();
+  mijia_tick();   // 米家 MiBeacon 广播轮播 + 认证轮询（未启用时内部自空转）
   boot_button_tick();
   cli_tick();
   web_tick();  // at most one HTTP request per pass; never blocks the loop for long

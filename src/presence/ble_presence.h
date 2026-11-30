@@ -49,6 +49,34 @@ void ble_presence_drop(void);
 void ble_presence_radio(bool on);
 bool ble_presence_radio_on(void);
 
+// ---- 米家模块（src/mijia）共存接口 ----
+// 广播恢复：mijia 模块用完广播实例后把 HOGP 帧内容装回去（复用 adv_start 的字段设置）。
+// 返回 false = 没恢复（诊断关了广播 / 槽位已满），调用方应自行把广播停掉。
+bool ble_presence_adv_restore(void);
+
+// 米家帧正在占用空口（一次 135~270 ms 的突发）。
+// adv_poll 靠它避开一件事：满槽时不要立刻把米家帧停掉，否则"第三个人回家"这条
+// 最关键的边沿永远发不出去（三台手机连着 = 槽满 = adv 本来该停）。
+bool mijia_adv_busy(void);
+
+// 借用同一个 legacy 广播实例发一段自定义字段（MiBeacon）。
+// 内部完成 stop→set_fields→set_rsp→start，并**复用本模块的 gap_event_cb**——
+// 这一点是硬要求：谁起广播谁就得带回调，否则那段窗口里的连接事件会全部丢失。
+// 返回 0 成功；<0 = 当前不该广播（诊断关闭 / 槽位已满 / 字段超长），调用方放弃本次。
+struct ble_hs_adv_fields;   // 前置声明，避免本头文件拖入 NimBLE
+int ble_presence_adv_custom(const struct ble_hs_adv_fields *adv,
+                            const struct ble_hs_adv_fields *rsp,
+                            uint16_t itvl_min, uint16_t itvl_max);
+
+// 认领一条不参与 presence 判定的连接（米家 App 的 0xFE95 会话）：
+// 取消 10 s 陌生设备踢出定时器、不再向它发 security request、不计入"槽位已满"。
+// 返回 false = 该连接不在表里（已被踢或句柄失效）。
+bool ble_presence_link_hold(uint16_t conn_handle);
+void ble_presence_link_release(uint16_t conn_handle);
+
+// GAP 事件先经米家模块识别（声明在 src/mijia/mijia.h，mijia_gap_event）：
+// ble_presence.cpp 的 gap_event_cb 首先调用它，返回 true 表示米家已处理。
+
 #ifdef __cplusplus
 }
 #endif

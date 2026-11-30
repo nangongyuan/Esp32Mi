@@ -18,6 +18,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../mijia/mijia.h"   // mijia_gap_event（C 链接）：米家 App 的 GATT 连接分流
+
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_gap.h"
@@ -139,6 +141,7 @@ typedef struct {
   uint8_t slot;
   bool bonded;
   bool sec_tried;        // we asked for encryption once
+  bool foreign;          // not a presence member (mijia App session): held, counted separately
   uint32_t up_ms;        // when the link appeared
   uint32_t deadline_ms;  // 0 = no deadline; else terminate if still unbonded by then
 } link_t;
@@ -154,7 +157,7 @@ static link_t *link_find(uint16_t handle) {
 static link_t *link_alloc(uint16_t handle) {
   for (uint8_t i = 0; i < PRESENCE_MAX; i++) {
     if (s_links[i].handle == BLE_HS_CONN_HANDLE_NONE) {
-      s_links[i] = {handle, 0xFF, false, false, millis(), 0};
+      s_links[i] = {handle, 0xFF, false, false, false, millis(), 0};
       return &s_links[i];
     }
   }
@@ -163,10 +166,19 @@ static link_t *link_alloc(uint16_t handle) {
 
 static void link_free(uint16_t handle) {
   link_t *l = link_find(handle);
-  if (l) *l = {BLE_HS_CONN_HANDLE_NONE, 0xFF, false, false, 0, 0};
+  if (l) *l = {BLE_HS_CONN_HANDLE_NONE, 0xFF, false, false, false, 0, 0};
 }
 
+// 只数"presence 自己"的链路：被认领的米家 App 会话不占成员配额，否则一台手机
+// 上来做一次绑定就会让 adv 判定"槽满"，把第三个人挡在门外。
 static int link_count(void) {
+  int n = 0;
+  for (uint8_t i = 0; i < PRESENCE_MAX; i++)
+    if (s_links[i].handle != BLE_HS_CONN_HANDLE_NONE && !s_links[i].foreign) n++;
+  return n;
+}
+
+static int link_count_all(void) {
   int n = 0;
   for (uint8_t i = 0; i < PRESENCE_MAX; i++)
     if (s_links[i].handle != BLE_HS_CONN_HANDLE_NONE) n++;
@@ -394,7 +406,11 @@ static const ble_gatt_chr_def kDisChrs[] = {
     {},
 };
 
-static const ble_gatt_svc_def kSvcs[] = {
+// ★槽位 2 预留给米家的 0xFE95 服务，在 begin() 里 runtime 填进去，并且**必须**
+//   和 HID/DIS 一起注册：NimBLE 的 GATT server 由 host 任务的 ble_gatts_start()
+//   冻结，之后 add_svcs 返回 0 但属性进不了可发现表 → 米家 App 看到不服务 → 102。
+//   所以这里多留一格，真正的结束标记在 [3]。
+static ble_gatt_svc_def kSvcs[4] = {
     {.type = BLE_GATT_SVC_TYPE_PRIMARY,
      .uuid = &kUuid1812.u,
      .includes = nullptr,
@@ -403,7 +419,8 @@ static const ble_gatt_svc_def kSvcs[] = {
      .uuid = &kUuid180A.u,
      .includes = nullptr,
      .characteristics = kDisChrs},
-    {},
+    {},   // [2] = 米家 0xFE95（见下）
+    {},   // [3] 结束标记
 };
 
 // ---------------------------------------------------------------- helpers
@@ -440,6 +457,11 @@ static void link_up(link_t *l, const ble_addr_t *addr, int8_t rssi) {
 static int gap_event_cb(struct ble_gap_event *event, void *arg) {
   (void)arg;
   struct ble_gap_conn_desc desc;
+
+  // 米家 App 的 GATT 会话（0xFE95）不 bond、不做加密：先交给 mijia 模块识别，
+  // 认领的事件（米家连接/断开/MTU）不再走 presence 的 stranger 踢出逻辑。
+  // 普通手机连接（HOGP 回连）永远不被认领，路径与改动前完全一致。
+  if (mijia_gap_event(event)) return 0;
 
   switch (event->type) {
     case BLE_GAP_EVENT_CONNECT: {
@@ -643,13 +665,16 @@ static void adv_poll(void) {
     return;
   }
   int n = link_count();
-  if (n >= (int)s_slot_count) {
+  // 满槽时本来该停广播；唯一例外是米家模块正占用空口发一帧（135~270 ms 的突发）。
+  // 那几帧里承载的往往正是"最后一个成员回家"这条边沿——把它掐掉，米家的自动化就
+  // 永远看不到"全家都在家"的最后一跳。突发结束后 mijia 自己会把广播停掉。
+  if (n >= (int)s_slot_count && !mijia_adv_busy()) {
     if (ble_gap_adv_active()) ble_gap_adv_stop();
     s_adv_on = false;
     ADV_TEXT("full");
     return;
   }
-  ADV_TEXT(window_open() ? "pair" : (n ? "conn" : "adv"));
+  ADV_TEXT(mijia_adv_busy() ? "mj" : (window_open() ? "pair" : (n ? "conn" : "adv")));
 
   if (ble_gap_adv_active()) {
     s_adv_on = true;
@@ -731,12 +756,22 @@ bool ble_presence_begin(const char *name) {
   ble_svc_gap_device_name_set(s_name);
   ble_svc_gap_device_appearance_set(PRESENCE_APPEARANCE);
 
+  // 米家的 0xFE95 必须在 host 启动前并进来（GATT server 一旦 ble_gatts_start()
+  // 就冻结，之后追加的服务客户端枚举不到 —— 这是米家 102 的真正根因）。
+  const ble_gatt_svc_def *mj = mijia_svc_def();
+  if (mj && mj[0].uuid) {
+    kSvcs[2] = mj[0];
+    st_log("ble: mj svc merged into gatt cfg");
+  }
+
   rc = ble_gatts_count_cfg(kSvcs);
   if (rc == 0) rc = ble_gatts_add_svcs(kSvcs);
   if (rc != 0) {
     st_log("ble: gatt rc=%d", rc);
     return false;
   }
+  // 告诉米家模块：服务已经随 presence 一起注册好了，begin() 里不要再 add_svcs
+  mijia_gatt_pre_registered(mj && mj[0].uuid);
 
   ble_store_config_init();
   nvs_bond_store_begin();  // must follow ble_store_config_init(): we wrap its three callbacks
@@ -771,6 +806,8 @@ void ble_presence_tick(void) {
   for (uint8_t i = 0; i < PRESENCE_MAX; i++) {
     link_t *l = &s_links[i];
     if (l->handle == BLE_HS_CONN_HANDLE_NONE) continue;
+    // 米家 App 的会话由 mijia 模块自己管（它不 bond、也不该被 security request 打扰）。
+    if (l->foreign) continue;
 
     // Most hosts start encryption on their own once they hit the encrypted-only HID
     // attributes, but "most" is not "all": ask once, 2 s in, so presence does not depend on
@@ -934,3 +971,61 @@ void ble_presence_radio(bool on) {
 }
 
 bool ble_presence_radio_on(void) { return !s_radio_off; }
+
+// ---------------------------------------------------------------- mijia co-exist
+// 米家模块轮流使用这个广播实例：它装 MiBeacon 帧时先 stop，用完调这里把 HOGP
+// 字段装回去。内容设置复用 adv_start（字段 + 启动一体），等于"广播回到 HOGP 模式"。
+bool ble_presence_adv_restore(void) {
+  if (s_radio_off) return false;   // 诊断关了广播就别自己拉起来
+  if (link_count() >= (int)s_slot_count) return false;   // 满槽：adv 本来就该停
+  adv_start();
+  // adv_start 只装字段+启动，不改连接态；s_adv_ms 记一下，tick 的重试节奏不乱
+  s_adv_ms = millis();
+  return true;
+}
+
+// 借实例发自定义字段（MiBeacon）。三条纪律，缺一条就会伤到 presence：
+//   ① stop 之后必须 set→start 一次做完，不给 adv_poll 看到"停了"的机会；
+//   ② 必须带 gap_event_cb——NULL 回调意味着这段窗口里连上来的手机没有任何事件，
+//      presence 既不知道有人回来、也不知道它什么时候断；
+//   ③ 失败/不该发时立刻回滚到 HOGP 帧，宁可这次米家帧没发出去，也不能让广播空着。
+int ble_presence_adv_custom(const struct ble_hs_adv_fields *adv,
+                            const struct ble_hs_adv_fields *rsp,
+                            uint16_t itvl_min, uint16_t itvl_max) {
+  if (!s_started || !s_synced || s_radio_off) return -1;
+  // 满槽也允许借：此时 presence 已把 adv 停了，而"第三个人回家"这条边沿恰恰
+  // 发生在满槽瞬间。控制器在满连接时会拒绝新的 CONNECT_IND，广播出去只会被拒，
+  // 不会踢掉已连着的成员。
+
+  if (ble_gap_adv_active()) ble_gap_adv_stop();
+  if (ble_gap_adv_set_fields(adv) != 0) { adv_start(); return -3; }
+  if (rsp && ble_gap_adv_rsp_set_fields(rsp) != 0) { adv_start(); return -4; }
+
+  struct ble_gap_adv_params p = {};
+  p.conn_mode = BLE_GAP_CONN_MODE_UND;
+  p.disc_mode = BLE_GAP_DISC_MODE_GEN;
+  p.itvl_min = itvl_min;
+  p.itvl_max = itvl_max;
+  int rc = ble_gap_adv_start(s_addr_type, nullptr, BLE_HS_FOREVER, &p, gap_event_cb, nullptr);
+  if (rc != 0 && rc != BLE_HS_EALREADY) {
+    adv_start();
+    return rc;
+  }
+  s_adv_on = true;
+  s_adv_ms = millis();
+  return 0;
+}
+
+bool ble_presence_link_hold(uint16_t conn_handle) {
+  link_t *l = link_find(conn_handle);
+  if (!l) return false;
+  l->foreign = true;
+  l->deadline_ms = 0;    // 取消 10 s 陌生设备踢出
+  l->sec_tried = true;   // 不再向它发 security request（米家 App 不配对、不加密）
+  return true;
+}
+
+void ble_presence_link_release(uint16_t conn_handle) {
+  link_t *l = link_find(conn_handle);
+  if (l) l->foreign = false;
+}

@@ -24,7 +24,7 @@ h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.3px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--err);margin-right:5px;vertical-align:1px}
 .dot.ok{background:var(--run)}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .card h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:.4px}
 .drum{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .drum b{font-size:16px;font-weight:650}
@@ -59,6 +59,32 @@ label{font-size:12.5px;color:var(--dim)}
   font-size:13px;padding:9px 16px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:.93}
 footer{margin:16px 4px 4px;font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--pausebg);color:var(--pause);
+  font-weight:600;margin-left:6px;vertical-align:2px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.mj{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.mj th{text-align:left;color:var(--dim);font-weight:600;padding:6px 8px;
+  border-bottom:1px solid var(--line);font-size:11.5px;letter-spacing:.3px}
+.mj td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal}
+.mj tr:last-child td{border-bottom:0}
+.mj td.v{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap;text-align:right}
+.mj th:last-child{text-align:right}
+@media (max-width:560px){
+  .mj thead{display:none}
+  .mj,.mj tbody,.mj tr,.mj td{display:block;width:auto;white-space:normal}
+  .mj tr{padding:9px 0;border-bottom:1px solid var(--line)}
+  .mj tr:last-child{border-bottom:0}
+  .mj td{border:0;padding:2px 0}
+  .mj td::before{content:attr(data-l) "：";color:var(--dim);font-size:11.5px}
+  .mj td:first-child{font-size:13.5px;font-weight:650;padding:0 0 4px}
+  .mj td:first-child::before{content:""}
+  .mj td.v{text-align:left;white-space:normal}
+}
+.mj code{background:var(--bg);padding:1px 5px;border-radius:5px;font-size:11.5px;color:var(--dim)}
+.card h2 code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:11.5px;
+  color:var(--dim);font-weight:500;letter-spacing:0}
+.hint{font-size:12.5px;color:var(--dim);margin:10px 0 0;line-height:1.6}
+.hint b{color:var(--fg);font-weight:600}
 </style>
 </head>
 <body>
@@ -73,6 +99,19 @@ footer{margin:16px 4px 4px;font-size:12px;color:var(--dim);display:flex;gap:14px
   <section class="card"><h2>系统</h2><dl class="kv" id="sys"></dl></section>
   <section class="card"><h2>海尔 / 巴法云</h2><dl class="kv" id="link"></dl></section>
   <section class="card"><h2>成员</h2><dl class="kv" id="who"></dl></section>
+</div>
+
+<div class="grid" style="margin-top:12px">
+  <section class="card" style="grid-column:1/-1">
+    <h2>米家 · 树色空气检测仪 <code>0x6651</code></h2>
+    <div class="scroll">
+      <table class="mj">
+        <thead><tr><th>米家显示</th><th>对象号</th><th>承载</th><th>当前值</th></tr></thead>
+        <tbody id="mjrows"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="mjnote"></p>
+  </section>
 </div>
 
 <div class="grid" style="margin-top:12px">
@@ -153,6 +192,68 @@ function renderDrums(ds){
   });
 }
 
+// ---- 米家槽位映射（0x6651 树色空气检测仪，4 槽 / 2 成员 + 3 桶聚合）----
+// 槽位的值是固件算的（mijia.c 的 mj_values），这里按同一套编码复现，用于页面自查。
+//   AQI  3.1028 = 桶状态：10 待机 / 100 洗 / 200 暂停 / 300 完成 / 450 故障
+//   CO₂  3.1029 = 焦点桶：桶号×1000 + 剩余分钟；400 = 无桶在洗
+// 两个槽职责分开：AQI 只回答「有没有事」，CO₂ 只回答「还要多久」。
+// 这样「桶2 洗完了」和「桶1 还剩 45 分」能同时被读到，不会互相盖掉。
+const MJ_S=["离线","待机","洗涤中","暂停","已完成","故障"];
+const MJ_AQI=[10,10,100,200,300,450];
+const MJ_CO2_NONE=400;
+
+function mjState(ws){
+  for(const s of [5,4,3,2])
+    for(let i=0;i<ws.length;i++) if(ws[i].state===s) return s;
+  return 1;
+}
+function mjWash(ws){
+  let bi=-1, br=0;
+  for(let i=0;i<ws.length;i++){
+    const d=ws[i];
+    if(d.state!==2 && d.state!==3) continue;
+    const r=d.remain||0;
+    if(bi<0 || r<br){ bi=i; br=r; }
+  }
+  return bi>=0 ? {i:bi,remain:br} : null;
+}
+
+function renderMijia(j){
+  const ws=j.wash||[], pr=j.pr||[];
+  const home=i=>!!(pr[i]&&pr[i].state==="在家");
+  const n0=pr[0]?pr[0].name:"成员1", n1=pr[1]?pr[1].name:"成员2";
+  const t=home(0)?26.0:15.0, h=home(1)?45.0:20.0;
+  const st=mjState(ws);
+  const aqi=MJ_AQI[st]||10;
+  const w=mjWash(ws);
+  const co2=w?(w.i+1)*1000+w.remain:MJ_CO2_NONE;
+  const rows=[
+    ["空气温度","0x4C01 · 3.1001",
+      `${esc(n0)} · 在家 <b>26.0</b> / 离家 <b>15.0</b> ℃`,
+      t.toFixed(1)+" ℃", home(0)?"在家":"离家"],
+    ["相对湿度","0x4C08 · 3.1008",
+      `${esc(n1)} · 在家 <b>45.0</b> / 离家 <b>20.0</b> %`,
+      h.toFixed(1)+" %", home(1)?"在家":"离家"],
+    ["AQI","0x4C1C · 3.1028",
+      `桶状态 · 10 待机 / 100 洗 / 200 暂停 / 300 完成 / 450 故障`,
+      String(aqi), MJ_S[st]||"待机"],
+    ["CO₂","0x4C1D · 3.1029",
+      `桶号×1000 + 剩余分钟 · 400 无桶在洗 / 1xxx 桶1 / 2xxx 桶2 / 3xxx 桶3`,
+      co2+" ppm", w?`桶${w.i+1} 剩 ${w.remain} 分`:"无桶在洗"],
+  ];
+  document.getElementById("mjrows").innerHTML=rows.map(([k,o,c,v,sub])=>
+    `<tr><td data-l="米家显示"><b>${k}</b></td><td data-l="对象号"><code>${o}</code></td>`+
+    `<td data-l="承载">${c}</td>`+
+    `<td class="v" data-l="当前值">${v}<br><span style="font-weight:400;color:var(--dim);font-size:11.5px">${sub}</span></td></tr>`
+  ).join("");
+  document.getElementById("mjnote").innerHTML=
+    `米家只放<b>前两位成员</b>（温度 / 湿度两槽）；第 3 个成员槽留给 BLE 连接（最多 3 台手机），不上米家。`+
+    `同一块板只能是一个米家实体，三个桶<b>不会</b>分三台设备。<b>AQI</b>只报状态告警（故障 &gt; 已完成 &gt; 暂停 &gt; 洗涤中），`+
+    `<b>CO₂</b>只报「正在洗的那只桶」，两者互不覆盖。自动化写法：`+
+    `<b>AQI 250~400</b> = 有桶洗完未取；<b>AQI 高于 400</b> = 桶故障；<b>CO₂ 高于 999</b> = 有桶在洗；`+
+    `<b>CO₂ 1000~1999</b> = 桶1（剩余 = CO₂ − 1000 分钟）。明细看上面的桶卡片。`;
+}
+
 async function poll(){
   try{
     const r=await fetch("/api/status",{cache:"no-store"});
@@ -161,6 +262,7 @@ async function poll(){
     document.getElementById("net").textContent=`${j.wifi.ip} · ${j.wifi.rssi} dBm`;
     document.getElementById("ver").textContent=j.sys.ver;
     renderDrums(j.wash);
+    renderMijia(j);
     kv(document.getElementById("sys"),[
       ["运行",fmtUp(j.sys.up_s)],["内部内存",kb(j.sys.heap)+" / 最低 "+kb(j.sys.heap_min)],
       ["PSRAM",kb(j.sys.psram)],["Wi-Fi",esc(j.wifi.ssid)],["重启原因",esc(j.sys.boot)],

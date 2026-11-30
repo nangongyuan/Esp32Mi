@@ -24,6 +24,7 @@
 #include "../haier/haier_sign.h"
 #include "../haier/haier_token.h"
 #include "../net/status.h"
+#include "../mijia/mijia.h"
 #include "../presence/ble_presence.h"
 #include "../presence/nvs_bond_store.h"
 #include "../presence/presence_sm.h"
@@ -486,6 +487,78 @@ static void handle(char *line) {
     out("http://%s/", g_st.ip[0] ? g_st.ip : "waiting for ip");
   } else if (!strcmp(c, "bemfa")) {
     cmd_bemfa(argc, argv);
+  } else if (!strcmp(c, "mijia")) {
+    // 米家假传感器：绑定/状态/解绑/手动置值（验证自动化用）
+    const char *sub = argc > 1 ? argv[1] : "status";
+    if (!strcmp(sub, "bind")) {
+      uint32_t sec = argc > 2 ? (uint32_t)atol(argv[2]) : 180;
+      if (sec < 30) sec = 30;
+      if (sec > 1800) sec = 1800;
+      out("mijia: bind window %lus open -- 米家App: 添加设备 -> 附近设备", (unsigned long)sec);
+      out("mijia: 窗口期内必须完成搜索，过期即停播");
+      mijia_cli_bind(sec);
+    } else if (!strcmp(sub, "frame")) {
+      out("%s", mijia_frame_text());
+    } else if (!strcmp(sub, "log")) {
+      // 认证过程日志（独立缓冲，0 = 最新）。绑定失败时先看这里。
+      uint8_t n = mijia_log_count();
+      if (!n) out("mijia: log empty");
+      for (uint8_t i = 0; i < n; i++) out("  %s", mijia_log_line(i));
+    } else if (!strcmp(sub, "raw")) {
+      // 原始报文 dump 开关：默认开。关掉只留状态机日志。
+      bool on = argc > 2 ? (atoi(argv[2]) != 0) : true;
+      mijia_set_raw_dump(on);
+      out("mijia: raw dump %s", on ? "on" : "off");
+    } else if (!strcmp(sub, "unbind")) {
+      out("mijia: identity erased; re-pair via 米家App");
+      mijia_cli_unbind();
+    } else if (!strcmp(sub, "test") && argc > 2) {
+      int v = atoi(argv[2]) ? 1 : 0;
+      out("mijia: all members -> %s (watch 米家 温度/湿度)", v ? "home" : "away");
+      mijia_test_set(v);
+    } else if (!strcmp(sub, "slots")) {
+      // 槽位自检：对比米家设备页的四个数值。值对不上先看这里。
+      out("%s", mijia_slots_text());
+      out("%s", mijia_slots_text2());
+      out("mijia: AQI 10待机/100洗/200暂停/300完成/450故障; CO2=桶号x1000+剩余分(400=无)");
+    } else if (!strcmp(sub, "wash") && argc > 2) {
+      // 注入桶状态码（不洗衣服也能验证自动化），5 min 后自动回落真值
+      int code = atoi(argv[2]);
+      if (code != 10 && code != 100 && code != 200 && code != 300 && code != 450) {
+        out("mijia: code 10待机 / 100洗 / 200暂停 / 300完成 / 450故障");
+      } else {
+        uint16_t co2 = 0;   // 0 = 焦点槽沿用 g_st 真值
+        if (code == 100 && argc > 4) {          // wash 100 1 45 -> 桶1 剩45分
+          int d = atoi(argv[3]), m = atoi(argv[4]);
+          if (d >= 1 && d <= 3 && m >= 0 && m <= 999) co2 = (uint16_t)(d * 1000 + m);
+        }
+        mijia_wash_inject((uint16_t)code, co2, 5UL * 60 * 1000UL);
+        out("mijia: wash inject aqi=%d co2=%u (TTL 300s, watch 米家 AQI/CO2)",
+            code, (unsigned)co2);
+      }
+    } else if (!strcmp(sub, "focus") && argc > 3) {
+      // 注入焦点桶：focus 2 45 -> 光照 20045（桶2 剩 45 分）；focus 0 0 清除
+      int d = atoi(argv[2]), m = atoi(argv[3]);
+      if ((d < 0 || d > 3) || (d && (m < 0 || m > 999))) {
+        out("mijia: focus <drum 1..3> <min 0..999> (0 0 = 清除注入)");
+      } else if (d == 0) {
+        mijia_wash_inject(0, 0, 1);      // TTL 1 ms：直接让注入整体失效
+        out("mijia: focus inject cleared");
+      } else {
+        uint16_t co2 = (uint16_t)(d * 1000 + m);
+        mijia_wash_inject(0, co2, 5UL * 60 * 1000UL);
+        out("mijia: focus inject co2=%u (TTL 300s, watch 米家 CO2)", (unsigned)co2);
+      }
+    } else if (!strcmp(sub, "hb") && argc > 2) {
+      // 心跳周期：米家侧靠它维持"在线"与数值刷新；越小越实时，但空口借得越频繁
+      long sec = atol(argv[2]);
+      if (sec < 30) sec = 30;
+      mijia_set_heartbeat((uint32_t)sec * 1000UL);
+      out("mijia: heartbeat %lds", sec);
+    } else {
+      out("%s", mijia_status_text());
+      out("usage: mijia bind [sec]|frame|log|raw [0|1]|unbind|test <0|1>|slots|wash <code> [drum min]|focus <d> <min>|hb <sec>|status");
+    }
   } else if (!strcmp(c, "echo")) {
     s_echo = !s_echo;
     out("echo=%d", s_echo ? 1 : 0);
