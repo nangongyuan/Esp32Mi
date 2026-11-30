@@ -16,7 +16,12 @@ to a log file. Commands can be injected without touching the port:
 The loop picks it up, runs it, and deletes the file.
 
 Usage:
-    python tools/mj_serial_hold.py [COM3] [1800]
+    python tools/mj_serial_hold.py [COM3] [1800] ["<startup cli command>"]
+
+The optional third argument replaces the default `mijia bind <window>` startup
+command, so the same hold-a-port trick works for the presence pairing window:
+
+    python tools/mj_serial_hold.py COM3 600 "pair 600"
 """
 
 import os
@@ -32,6 +37,7 @@ CMD = os.path.join(TMP, "mj_cmd")
 
 port = sys.argv[1] if len(sys.argv) > 1 else "COM3"
 window = int(sys.argv[2]) if len(sys.argv) > 2 else 1800
+startup = sys.argv[3] if len(sys.argv) > 3 else ("mijia bind %d" % window)
 
 os.makedirs(TMP, exist_ok=True)
 for p in (CMD,):
@@ -51,8 +57,8 @@ s.reset_input_buffer()
 log = open(LOG, "w", encoding="utf-8", buffering=1)
 log.write("=== hold %s window=%ds pid=%d ===\n" % (port, window, os.getpid()))
 
-s.write(("\nmijia bind %d\n" % window).encode())
-log.write("[cmd] mijia bind %d\n" % window)
+s.write(("\n%s\n" % startup).encode())
+log.write("[cmd] %s\n" % startup)
 
 deadline = time.time() + window + 600
 last_mtime = 0.0
