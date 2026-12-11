@@ -38,8 +38,10 @@ typedef struct {
 } bf_pend_t;
 
 // Only the command side needs subscribing: 米家 -> board. State topics are uplink only, and
-// subscribing to them would replay our own retained values at boot. One command topic per drum.
-static const char *const kSubs[] = {"miwash1c006", "miwash2c006", "miwash3c006"};
+// subscribing to them would replay our own retained values at boot. One command topic per drum,
+// plus the 测试灯: 巴法云 counts "has a subscriber" as online, so a lamp topic nobody subscribes
+// to makes 小爱 answer "不在线" without ever sending the command.
+static const char *const kSubs[] = {"miwash1c006", "miwash2c006", "miwash3c006", BEMFA_TOPIC_TESTLAMP};
 static const int kSubCount = (int)(sizeof kSubs / sizeof kSubs[0]);
 
 static const uint32_t kBackoffMs[] = BEMFA_BACKOFF_MS;

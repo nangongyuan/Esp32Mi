@@ -199,6 +199,7 @@ static void cmd_help(void) {
   out("rot [0-3]         panel orientation, saved in nvs");
   out("page [0-3]        jump to a panel page (+ screen on/dim/off)");
   out("led [off|on|pwm n|auto|chg n]  force the status led / charger led (identify)");
+  out("lamp [on|off|auto] the 小爱 test lamp (WS2812 takeover)");
   out("bonds             bonds, member slots, live links");
   out("slots             presence member slots");
   out("pair [secs]       open the pairing window (default 120 s)");
@@ -321,6 +322,14 @@ static void handle(char *line) {
     else if (!strcmp(a, "pwm") && argc > 2) led_force(atoi(argv[2]) & 0xFF);
     else if (!strcmp(a, "chg")) led_chg(argc > 2 ? (atoi(argv[2]) ? 1 : 0) : -1);
     out("led mode=%s pin=%d(WS2812/RMT) force=%d", a[0] ? a : "pattern", PIN_LED, led_forced());
+  } else if (!strcmp(c, "lamp")) {
+    // Same pixel the 小爱 topic drives, so the downlink can be tested without talking to a speaker.
+    const char *a = argc > 1 ? argv[1] : "";
+    if (!strcmp(a, "on")) led_lamp(1);
+    else if (!strcmp(a, "off")) led_lamp(0);
+    else if (!strcmp(a, "auto")) led_lamp(-1);
+    int st = led_lamp_state();
+    out("lamp=%s topic=%s", st < 0 ? "pattern" : st ? "on" : "off", BEMFA_TOPIC_TESTLAMP);
   } else if (!strcmp(c, "slots")) {
     cmd_slots();
   } else if (!strcmp(c, "bonds")) {

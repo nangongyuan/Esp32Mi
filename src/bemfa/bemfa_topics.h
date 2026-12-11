@@ -34,6 +34,16 @@
 static const char *const k_bf_drum_state[HAIER_MAX_DRUMS] = BEMFA_DRUM_STATE_TOPICS;
 static const char *const k_bf_drum_cmd[HAIER_MAX_DRUMS] = BEMFA_DRUM_CMD_TOPICS;
 
+// --- 小爱语音的测试灯 ------------------------------------------------------
+// 后三位 002 = 灯, so 米家/小爱 render it as a lamp and speak plain on/off. This is the only
+// downlink path that actually works end to end (the fake BLE sensor is uplink-only), so the
+// topic stays around as the regression test for "小爱 -> 巴法云 -> 板子".
+// 注意：巴法云把「这个主题有没有订阅者」当作在线状态；不订阅就永远回"设备不在线"，
+// 指令连下发都到不了。kSubs 里必须有它（2026-12-11 实测确认）。
+#ifndef BEMFA_TOPIC_TESTLAMP
+#define BEMFA_TOPIC_TESTLAMP "mitestlamp002"
+#endif
+
 // --- presence -------------------------------------------------------------
 // One sensor topic per member, in the same order as PRESENCE_MEMBERS. Keep the two lists in
 // step: the slot index is the only thing joining a phone, its topic and its LCD row.

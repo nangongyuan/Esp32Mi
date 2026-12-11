@@ -24,6 +24,7 @@
 
 static uint32_t s_next;
 static int s_force = -1;  // -1 = run the pattern; 0..255 = a fixed white level (pin identification)
+static int s_lamp = -1;   // -1 = pattern; 0 = 小爱 said off; 1 = 小爱 said on
 static uint8_t s_r = 0xFF, s_g = 0xFF, s_b = 0xFF;
 
 // One frame per change only: repeating the same 24 RMT symbols at 25 Hz buys nothing.
@@ -63,6 +64,9 @@ void led_begin(void) {
 void led_force(int level) { s_force = level < 0 ? -1 : (level > 255 ? 255 : level); }
 int led_forced(void) { return s_force; }
 
+void led_lamp(int st) { s_lamp = st < 0 ? -1 : (st ? 1 : 0); }
+int led_lamp_state(void) { return s_lamp; }
+
 // GPIO3 is the charger's indicator. On most of these boards the IC drives it and the pin is left
 // alone here - but a light that survives a dark screen has to be ruled in or out, and the only
 // way is to sink/source the pin from software and look at the board.
@@ -82,6 +86,14 @@ void led_tick(void) {
 
   if (s_force >= 0) {
     show((uint8_t)s_force, (uint8_t)s_force, (uint8_t)s_force);
+    return;
+  }
+
+  // 小爱 owned the pixel: obey it and nothing else. Warm white rather than full white, because
+  // "on" is meant to be looked at, and LED_MAX is already the power budget of this battery board.
+  if (s_lamp >= 0) {
+    if (!s_lamp) show(0, 0, 0);
+    else show(LED_MAX, LED_MAX * 3 / 4, LED_MAX / 4);
     return;
   }
 

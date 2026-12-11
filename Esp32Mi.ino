@@ -139,6 +139,8 @@ static const char *token_name(uint8_t s) {
 // 米家 -> board. `text` is "topic=msg", e->a bit0 is the MQTT retain flag: a retained command is
 // the *old* switch position replayed at subscribe time, and acting on it would start a wash at
 // every boot, so it is logged and ignored.
+static uint32_t s_lamp_replay_until;  // retained lamp messages inside this window are replay
+
 static void on_bf_msg(const evt_t *e) {
   const char *eq = strchr(e->text, '=');
   if (!eq) return;
@@ -166,6 +168,28 @@ static void on_bf_msg(const evt_t *e) {
     bool ok = on ? haier_cmd_start(drum) : haier_cmd_pause(drum);
     app_log("bf: drum%d %s -> %s", drum + 1, on ? "start" : "pause", ok ? "sent" : "no gateway");
     if (!ok) bemfa_publish_soon(k_bf_drum_state[drum], "##off");
+  } else if (!strcmp(topic, BEMFA_TOPIC_TESTLAMP)) {
+    // 小爱 -> 板载 WS2812. The topic is subscribed (巴法云 calls a topic offline when nobody
+    // subscribes, and 小爱 then refuses to send at all), so it is also our own echo coming back:
+    // republish only on a real change or this loops forever.
+    bool on = bf_msg_is_on(msg), off = bf_msg_is_off(msg);
+    if (!on && !off) {
+      app_log("bf: lamp ?%.8s", msg);
+      return;
+    }
+    if (e->a & 1) {
+      // Retained = the broker replaying the last switch position. Right after (re)subscribing that
+      // is history, not a command - but a real 小爱 downlink may carry the same flag, so only the
+      // 3 s replay window after bg up is ignored (s_lamp_replay_until, set in EVT_BF_UP).
+      if ((int32_t)(millis() - s_lamp_replay_until) < 0) {
+        app_log("bf: retained lamp=%s ignored (replay)", msg);
+        return;
+      }
+    }
+    int was = led_lamp_state();
+    led_lamp(on ? 1 : 0);
+    app_log("bf: lamp %s", on ? "on" : "off");
+    if (was < 0 || (was == 1) != on) bemfa_publish(BEMFA_TOPIC_TESTLAMP, on ? "on" : "off");
   } else {
     app_log("bf: rx %.24s=%.16s", topic, msg);
   }
@@ -187,6 +211,7 @@ static void on_event(const evt_t *e) {
       break;
     case EVT_BF_UP:
       app_log("evt: bemfa up, %d sub", bemfa_sub_count());
+      s_lamp_replay_until = millis() + 3000;  // subscribe replays retained values right now
       pub_snapshot();
       break;
     case EVT_BF_DOWN:

@@ -15,6 +15,12 @@ void led_force(int level);
 int led_forced(void);     // -1 = pattern, else the forced white level (CLI readback)
 void led_chg(int state);  // 0 = drive low, 1 = drive high, -1 = hand the pin back to the charger
 
+// 小爱的"测试灯"接管这个像素: -1 = not taken over (status pattern), 0 = forced off, 1 = on.
+// It outranks the idle ladder on purpose - a lamp the voice assistant can switch has to stay
+// lit while the panel is asleep, otherwise "打开测试灯" looks like nothing happened.
+void led_lamp(int st);
+int led_lamp_state(void);  // -1 = pattern, 0 = off, 1 = on
+
 #ifdef __cplusplus
 }
 #endif
